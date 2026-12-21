@@ -5,18 +5,25 @@
 #include "GLX/Glx.hpp"
 #include "GLX/Logger.hpp"
 #include <GLX/Audio.hpp>
+#include <GLX/Font.hpp>
+#include <GLX/Shader.hpp>
+#include <GLX/Texture.hpp>
 #define GLX_INCLUDE_NONE
 #include "GLX/backend/glx.h"
 #include <glad/gl.h>
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <deque>
+#include <format>
+#include <memory>
 #include <span>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace glx
 {
@@ -92,6 +99,41 @@ namespace glx
                     glxDestroyCursor(cursor);
                 cursor = nullptr;
             }
+        }
+
+        // FPS overlay: one shared default font and one tiny text shader.
+        struct FpsOverlay
+        {
+            std::unique_ptr<Font> font;
+            std::unique_ptr<Texture2d> atlas;
+            std::unique_ptr<Shader> shader;
+            GLuint vao{0};
+            GLuint vbo{0};
+            bool ready{false};
+            std::size_t frames{0};
+            double elapsed{0.0};
+            f32 fps{0.f};
+            std::chrono::steady_clock::time_point last{};
+        };
+
+        FpsOverlay& fpsOverlay()
+        {
+            static FpsOverlay overlay;
+            return overlay;
+        }
+
+        void destroyFpsOverlay()
+        {
+            FpsOverlay& overlay = fpsOverlay();
+            if (overlay.vbo)
+                glDeleteBuffers(1, &overlay.vbo);
+            if (overlay.vao)
+                glDeleteVertexArrays(1, &overlay.vao);
+            overlay.vbo = 0;
+            overlay.vao = 0;
+            overlay.ready = false;
+            // Font, atlas and shader are static objects; let the C++ runtime
+            // destroy them after the GL objects above have been released.
         }
 
         void scrollCallback(GLXwindow*, double xOffset, double yOffset)
@@ -209,10 +251,12 @@ namespace glx
 
         void shutdown(GlxRuntime& state, const bool log);
         void destroyCursors();
+        void destroyFpsOverlay();
 
         void shutdown(GlxRuntime& state, const bool log)
         {
             CloseAudioDevice();
+            destroyFpsOverlay();
             destroyCursors();
             if (state.window)
             {
@@ -1248,4 +1292,201 @@ namespace glx
         }
         glxSetCursor(window, target);
     }
+    namespace
+    {
+        struct FpsVertex
+        {
+            f32 x{0.f};
+            f32 y{0.f};
+            f32 u{0.f};
+            f32 v{0.f};
+        };
+
+        constexpr const char* kFpsVertexSource = R"(#version 330 core
+layout(location = 0) in vec2 aPosition;
+layout(location = 1) in vec2 aUv;
+uniform vec2 uResolution;
+out vec2 vUv;
+void main()
+{
+    vec2 ndc = aPosition / uResolution * 2.0 - 1.0;
+    gl_Position = vec4(ndc.x, -ndc.y, 0.0, 1.0);
+    vUv = aUv;
+}
+)";
+
+        constexpr const char* kFpsFragmentSource = R"(#version 330 core
+in vec2 vUv;
+uniform sampler2D uAtlas;
+uniform vec4 uColor;
+out vec4 fragColor;
+void main()
+{
+    fragColor = vec4(uColor.rgb, uColor.a * texture(uAtlas, vUv).r);
+}
+)";
+    }  // namespace
+
+    void ShowFPS(const GlxTextAlignH horizontal, const GlxTextAlignV vertical,
+                 const Color color, const f32 size)
+    {
+        GLXwindow* const window = GetGlxWindow();
+        if (!window)
+            return;
+
+        using Clock = std::chrono::steady_clock;
+        FpsOverlay& overlay = fpsOverlay();
+        const auto now = Clock::now();
+        if (overlay.last.time_since_epoch().count() == 0)
+            overlay.last = now;
+        const double dt = std::chrono::duration<double>(now - overlay.last).count();
+        overlay.last = now;
+        if (dt > 0.0)
+        {
+            ++overlay.frames;
+            overlay.elapsed += dt;
+            if (overlay.elapsed >= 0.5)
+            {
+                overlay.fps = static_cast<f32>(overlay.frames / overlay.elapsed);
+                overlay.frames = 0;
+                overlay.elapsed = 0.0;
+            }
+        }
+
+        if (!overlay.ready)
+        {
+            overlay.font = std::make_unique<Font>(Font::LoadDefault(17.f));
+            if (!overlay.font->isValid())
+                return;
+            overlay.atlas = std::make_unique<Texture2d>(
+                Texture2d::FromImage(overlay.font->getAtlas()));
+            overlay.shader = std::make_unique<Shader>(Shader::FromSources({
+                {ShaderStage::Vertex, kFpsVertexSource, ".", "fps.vert"},
+                {ShaderStage::Fragment, kFpsFragmentSource, ".", "fps.frag"}}));
+            glCreateVertexArrays(1, &overlay.vao);
+            glCreateBuffers(1, &overlay.vbo);
+            glVertexArrayVertexBuffer(overlay.vao, 0, overlay.vbo, 0,
+                                      static_cast<GLint>(sizeof(FpsVertex)));
+            glEnableVertexArrayAttrib(overlay.vao, 0);
+            glVertexArrayAttribFormat(overlay.vao, 0, 2, GL_FLOAT, GL_FALSE, 0);
+            glVertexArrayAttribBinding(overlay.vao, 0, 0);
+            glEnableVertexArrayAttrib(overlay.vao, 1);
+            glVertexArrayAttribFormat(overlay.vao, 1, 2, GL_FLOAT, GL_FALSE, 2 * sizeof(f32));
+            glVertexArrayAttribBinding(overlay.vao, 1, 0);
+            overlay.ready = true;
+        }
+
+        const i32 width = GetRenderWidth();
+        const i32 height = GetRenderHeight();
+        if (width <= 0 || height <= 0)
+            return;
+
+        const Font& font = *overlay.font;
+        const f32 scale = size / std::max(1.f, font.getMetrics().size);
+        const std::string text = std::format("FPS: {:.1f}", overlay.fps);
+
+        f32 textWidth = 0.f;
+        f32 minOffsetY = 0.f;
+        f32 maxOffsetY = 0.f;
+        u32 previous = 0;
+        for (const char character : text)
+        {
+            const u32 codepoint = static_cast<u8>(character);
+            textWidth += font.kerning(previous, codepoint) * scale;
+            if (const FontBinaryGlyph* const glyph = font.getGlyph(codepoint))
+            {
+                textWidth += glyph->advance * scale;
+                if (glyph->atlas.height > 0.f)
+                {
+                    const f32 top = -glyph->bearing.y * scale;
+                    minOffsetY = std::min(minOffsetY, top);
+                    maxOffsetY = std::max(maxOffsetY, top + glyph->atlas.height * scale);
+                }
+            }
+            previous = codepoint;
+        }
+        const f32 textHeight = maxOffsetY - minOffsetY;
+        const f32 margin = 10.f;
+        f32 penX = horizontal == GlxTextAlignH::Left
+                             ? margin
+                             : (horizontal == GlxTextAlignH::Center
+                                    ? (static_cast<f32>(width) - textWidth) * 0.5f
+                                    : static_cast<f32>(width) - textWidth - margin);
+        const f32 inkTop = vertical == GlxTextAlignV::Top
+                               ? margin
+                               : (vertical == GlxTextAlignV::Center
+                                      ? (static_cast<f32>(height) - textHeight) * 0.5f
+                                      : static_cast<f32>(height) - textHeight - margin);
+        const f32 penY = inkTop - minOffsetY;
+
+        const f32 atlasWidth = static_cast<f32>(font.getAtlas().getWidth());
+        const f32 atlasHeight = static_cast<f32>(font.getAtlas().getHeight());
+        std::vector<FpsVertex> vertices;
+        vertices.reserve(text.size() * 6u);
+        previous = 0;
+        for (const char character : text)
+        {
+            const u32 codepoint = static_cast<u8>(character);
+            penX += font.kerning(previous, codepoint) * scale;
+            if (const FontBinaryGlyph* const glyph = font.getGlyph(codepoint))
+            {
+                if (glyph->atlas.width > 0.f && glyph->atlas.height > 0.f)
+                {
+                    const f32 x = penX + glyph->bearing.x * scale;
+                    const f32 y = penY - glyph->bearing.y * scale;
+                    const f32 w = glyph->atlas.width * scale;
+                    const f32 h = glyph->atlas.height * scale;
+                    const f32 u0 = glyph->atlas.x / atlasWidth;
+                    const f32 v0 = glyph->atlas.y / atlasHeight;
+                    const f32 u1 = (glyph->atlas.x + glyph->atlas.width) / atlasWidth;
+                    const f32 v1 = (glyph->atlas.y + glyph->atlas.height) / atlasHeight;
+                    vertices.push_back({x, y, u0, v0});
+                    vertices.push_back({x, y + h, u0, v1});
+                    vertices.push_back({x + w, y, u1, v0});
+                    vertices.push_back({x + w, y, u1, v0});
+                    vertices.push_back({x, y + h, u0, v1});
+                    vertices.push_back({x + w, y + h, u1, v1});
+                }
+                penX += glyph->advance * scale;
+            }
+            previous = codepoint;
+        }
+        if (vertices.empty())
+            return;
+
+        glNamedBufferData(overlay.vbo, static_cast<GLsizeiptr>(vertices.size() * sizeof(FpsVertex)),
+                          vertices.data(), GL_DYNAMIC_DRAW);
+
+        const bool blendWasEnabled = glIsEnabled(GL_BLEND) != 0;
+        const bool depthWasEnabled = glIsEnabled(GL_DEPTH_TEST) != 0;
+        GLint srcRGB = GL_ONE;
+        GLint dstRGB = GL_ZERO;
+        GLint srcAlpha = GL_ONE;
+        GLint dstAlpha = GL_ZERO;
+        glGetIntegerv(GL_BLEND_SRC_RGB, &srcRGB);
+        glGetIntegerv(GL_BLEND_DST_RGB, &dstRGB);
+        glGetIntegerv(GL_BLEND_SRC_ALPHA, &srcAlpha);
+        glGetIntegerv(GL_BLEND_DST_ALPHA, &dstAlpha);
+
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        glDisable(GL_DEPTH_TEST);
+
+        overlay.shader->use();
+        overlay.shader->setUniform("uResolution",
+                                  vec2{static_cast<f32>(width), static_cast<f32>(height)});
+        overlay.shader->setUniform("uColor", color.toVec4());
+        overlay.atlas->use(0);
+        glBindVertexArray(overlay.vao);
+        glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(vertices.size()));
+        glBindVertexArray(0);
+        Shader::Unbind();
+
+        glBlendFuncSeparate(srcRGB, dstRGB, srcAlpha, dstAlpha);
+        if (!blendWasEnabled)
+            glDisable(GL_BLEND);
+        if (depthWasEnabled)
+            glEnable(GL_DEPTH_TEST);
+    }
+
 }

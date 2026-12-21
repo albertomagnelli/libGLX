@@ -22,7 +22,7 @@ elseif (CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 
 add_executable(sgl_fontgen WIN32 MACOSX_BUNDLE
-    main.cpp FontGenerator.cpp StbTrueType.cpp
+    main.cpp FontGenerator.cpp GimpGold.cpp StbTrueType.cpp
 )
 target_link_libraries(sgl_fontgen PRIVATE glx glx_imgui)
 target_include_directories(sgl_fontgen BEFORE PRIVATE
@@ -32,7 +32,9 @@ target_include_directories(sgl_fontgen BEFORE PRIVATE
     "${GLX_IMGUI_DIR}/misc/cpp"
 )
 target_compile_features(sgl_fontgen PRIVATE cxx_std_23)
-target_compile_definitions(sgl_fontgen PRIVATE GLX_INCLUDE_NONE)
+target_compile_definitions(sgl_fontgen PRIVATE
+    GLX_INCLUDE_NONE
+    GLX_FONTGEN_GIMP_SCRIPT="${CMAKE_CURRENT_SOURCE_DIR}/gimp_gold_font_atlas.py")
 set_target_properties(sgl_fontgen PROPERTIES FOLDER "GLX/Tools")
 
 # stb_truetype-Implementierung ohne Projektwarnungen uebersetzen.

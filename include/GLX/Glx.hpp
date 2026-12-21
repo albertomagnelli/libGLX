@@ -4,6 +4,7 @@
 #pragma once
 
 #include "Types.hpp"
+#include "Color.hpp"
 
 #include <array>
 #include <expected>
@@ -113,9 +114,19 @@ namespace glx {
     std::array<std::array<f32, kGamepadAxisCount>, kJoystickCount>  gamepadAxes{};
   };
 
-  // Events einmal pollen, dann Tastatur-, Maus- und Joystick-/Gamepad-Zustand
-  // für diesen Frame sammeln und die Flanken (pressed/released) berechnen.
-  void                               BeginFrame();
+    // Overlay with the current frames per second, drawn with the embedded
+    // default font. Defaults: top-right, white, 20 px.
+    enum class GlxTextAlignH : u8 { Left, Center, Right };
+    enum class GlxTextAlignV : u8 { Top, Center, Bottom };
+
+    void ShowFPS(GlxTextAlignH horizontal = GlxTextAlignH::Right,
+                 GlxTextAlignV vertical = GlxTextAlignV::Top,
+                 Color color = Color{255, 255, 255, 255},
+                 f32 size = 20.f);
+
+    // Events einmal pollen, dann Tastatur-, Maus- und Joystick-/Gamepad-Zustand
+    // für diesen Frame sammeln und die Flanken (pressed/released) berechnen.
+    void BeginFrame();
   [[nodiscard]] const GlxInputState& GetInputState() noexcept;
   [[nodiscard]] ivec2                GetMouseScroll() noexcept;
   [[nodiscard]] f32                  GetGamepadAxis(i32 jid, i32 axis) noexcept;

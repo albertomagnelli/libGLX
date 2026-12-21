@@ -1,6 +1,7 @@
 #pragma once
 
-#include <sgl/Font.hpp>
+#include <GLX/FontBinary.hpp>
+#include <GLX/Image.hpp>
 
 #include <filesystem>
 #include <span>
@@ -18,15 +19,19 @@ struct GimpGoldRequest {
     std::vector<std::pair<std::string, std::string>> environment;
 };
 
+struct GimpGoldResult {
+    glx::FontBinaryData binary;
+    glx::Image atlas;
+};
+
 // Erzeugt einen farbigen Bitmap-Font aus der TTF-Datei. Die Glyphen werden
-// ueber das GIMP-Skript stilisiert, waehrend Metriken, Bearing, Vorschub,
-// Kerning und Fallback aus derselben FreeType-Auswertung wie bei den anderen
-// Schriftmodi stammen.
-[[nodiscard]] sgl::Font LoadGimpGoldFont(
+// ueber das GIMP-Python-Skript stilisiert, waehrend Metriken, Bearing,
+// Vorschub, Kerning und Fallback aus der Bitmap-Rasterung stammen.
+[[nodiscard]] GimpGoldResult LoadGimpGoldFont(
     const GimpGoldRequest& request, std::span<const u32> codepoints);
 
-// Standardpfad des eingebauten GIMP-Skripts (kann per Umgebungsvariable oder
-// CLI-Option ueberschrieben werden).
+// Standardpfad des eingebauten GIMP-Skripts (kann per Umgebungsvariable
+// GLX_GIMP_ATLAS_SCRIPT oder SGL_GIMP_ATLAS_SCRIPT ueberschrieben werden).
 [[nodiscard]] std::filesystem::path DefaultGimpScriptPath();
 
 }  // namespace fontgen

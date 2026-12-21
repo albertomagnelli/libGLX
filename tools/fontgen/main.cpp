@@ -50,6 +50,7 @@ struct AppState {
     std::string bitmapSizesText{"10,13,17,25"};
     f32 fontSize{32.f};  // SDF atlas size
     f32 spread{0.f};
+    fontgen::ColorStyle colorStyle;
 
     bool previewDirty{false};
     double dirtySince{0.0};
@@ -58,8 +59,8 @@ struct AppState {
     std::vector<glx::Texture2d> bitmapTextures;
     std::vector<glx::Texture2d> sdfTextures;
     std::vector<glx::Texture2d> colorTextures;
-    int bitmapPreviewIndex{0};
-    int colorPreviewIndex{0};
+    int bitmapPreviewIndex{-1};
+    int colorPreviewIndex{-1};
 
     std::string status{
         "Select a .ttf/.otf font file to generate and preview fonts."};
@@ -205,6 +206,26 @@ bool parseBitmapSizes(const std::string_view text, std::vector<f32>& sizes,
     return true;
 }
 
+bool colorEdit3(const char* label, glx::Color& color) {
+    float rgb[3] = {static_cast<float>(color.r) / 255.f,
+                    static_cast<float>(color.g) / 255.f,
+                    static_cast<float>(color.b) / 255.f};
+    if (!ImGui::ColorEdit3(label, rgb,
+                           ImGuiColorEditFlags_DisplayRGB |
+                               ImGuiColorEditFlags_InputRGB |
+                               ImGuiColorEditFlags_NoAlpha)) {
+        return false;
+    }
+    const auto toByte = [](const float value) {
+        return static_cast<u8>(
+            std::lround(std::clamp(value, 0.f, 1.f) * 255.f));
+    };
+    color.r = toByte(rgb[0]);
+    color.g = toByte(rgb[1]);
+    color.b = toByte(rgb[2]);
+    return true;
+}
+
 std::string formatSizes(const std::vector<f32>& sizes) {
     std::string text;
     char buffer[32];
@@ -227,7 +248,7 @@ glx::Texture2d makePreviewTexture(const glx::Image& atlas) {
     options.wrapS = glx::TextureWrap::ClampToEdge;
     options.wrapT = glx::TextureWrap::ClampToEdge;
     options.minFilter = glx::TextureFilter::Linear;
-    options.magFilter = glx::TextureFilter::Nearest;
+    options.magFilter = glx::TextureFilter::Linear;
     options.mipmaps = glx::MipmapMode::None;
     return glx::Texture2d::FromImage(display, options);
 }
@@ -251,7 +272,7 @@ void rebuildPreviews(AppState& state) {
         }
         const std::filesystem::path input(state.inputPath);
         fontgen::GeneratedFontSet generated = fontgen::GenerateFonts(
-            input, bitmapSizes, state.fontSize, state.spread);
+            input, bitmapSizes, state.fontSize, state.spread, state.colorStyle);
         std::vector<glx::Texture2d> bitmapTextures;
         bitmapTextures.reserve(generated.bitmap.faces.size());
         for (const fontgen::GeneratedFace& face : generated.bitmap.faces) {
@@ -272,12 +293,22 @@ void rebuildPreviews(AppState& state) {
         state.bitmapTextures = std::move(bitmapTextures);
         state.sdfTextures = std::move(sdfTextures);
         state.colorTextures = std::move(colorTextures);
-        state.bitmapPreviewIndex = std::clamp(
-            state.bitmapPreviewIndex, 0,
-            static_cast<int>(state.bitmapTextures.size()) - 1);
-        state.colorPreviewIndex = std::clamp(
-            state.colorPreviewIndex, 0,
-            static_cast<int>(state.colorTextures.size()) - 1);
+        if (state.bitmapPreviewIndex < 0) {
+            state.bitmapPreviewIndex =
+                static_cast<int>(state.bitmapTextures.size()) - 1;
+        } else {
+            state.bitmapPreviewIndex = std::clamp(
+                state.bitmapPreviewIndex, 0,
+                static_cast<int>(state.bitmapTextures.size()) - 1);
+        }
+        if (state.colorPreviewIndex < 0) {
+            state.colorPreviewIndex =
+                static_cast<int>(state.colorTextures.size()) - 1;
+        } else {
+            state.colorPreviewIndex = std::clamp(
+                state.colorPreviewIndex, 0,
+                static_cast<int>(state.colorTextures.size()) - 1);
+        }
         state.hasGenerated = true;
         state.status = "Preview updated for '" + state.generated.family +
                        "' (bitmap sizes: " +
@@ -485,7 +516,7 @@ int glxCursorForImGui(const ImGuiMouseCursor cursor) {
 
 void drawPreviewCard(const char* title, const fontgen::GeneratedAtlasFont& font,
                      const std::vector<glx::Texture2d>& textures,
-                     int& selectedIndex, const bool checkered) {
+                     int& selectedIndex, const ImU32 background) {
     ImGui::SeparatorText(title);
     ImGui::PushID(title);
     if (font.faces.empty() || font.binary.glyphs.empty()) {
@@ -545,27 +576,8 @@ void drawPreviewCard(const char* title, const fontgen::GeneratedAtlasFont& font,
     const ImVec2 origin = ImGui::GetCursorScreenPos();
     ImDrawList* const drawList = ImGui::GetWindowDrawList();
 
-    if (checkered) {
-        constexpr f32 cell = 12.f;
-        for (f32 y = 0.f; y < size.y; y += cell) {
-            for (f32 x = 0.f; x < size.x; x += cell) {
-                const int column = static_cast<int>(x / cell);
-                const int row = static_cast<int>(y / cell);
-                const ImU32 color = ((column + row) % 2 == 0)
-                                        ? IM_COL32(48, 52, 62, 255)
-                                        : IM_COL32(32, 35, 43, 255);
-                drawList->AddRectFilled(
-                    ImVec2(origin.x + x, origin.y + y),
-                    ImVec2(std::min(origin.x + x + cell, origin.x + size.x),
-                           std::min(origin.y + y + cell, origin.y + size.y)),
-                    color);
-            }
-        }
-    } else {
-        drawList->AddRectFilled(
-            origin, ImVec2(origin.x + size.x, origin.y + size.y),
-            IM_COL32(20, 22, 28, 255));
-    }
+    drawList->AddRectFilled(
+        origin, ImVec2(origin.x + size.x, origin.y + size.y), background);
 
     const ImTextureID textureId = reinterpret_cast<ImTextureID>(
         static_cast<std::uintptr_t>(texture.getId()));
@@ -735,6 +747,67 @@ void renderApp(AppState& state, const double now) {
         markPreviewDirty(state, now);
     }
 
+    const auto markChanged = [&](const bool changed) {
+        if (changed) {
+            markPreviewDirty(state, now);
+        }
+    };
+
+    ImGui::Spacing();
+    ImGui::SeparatorText("Color Bitmap (GIMP Python script)");
+    ImGui::TextDisabled("Uses gimp_gold_font_atlas.py (GIMP 3, Python-Fu).");
+    if (ImGui::Button("Reset color style", ImVec2(-1.f, 0.f))) {
+        state.colorStyle = fontgen::ColorStyle{};
+        markPreviewDirty(state, now);
+    }
+
+    if (ImGui::CollapsingHeader("Characters & Background")) {
+        ImGui::TextUnformatted("Characters (empty = standard)");
+        markChanged(ImGui::InputTextWithHint(
+            "##colorchars", "ASCII + Latin-1 + €",
+            &state.colorStyle.characters));
+        markChanged(colorEdit3("Preview background",
+                               state.colorStyle.background));
+    }
+    if (ImGui::CollapsingHeader("Gold & Outline",
+                                ImGuiTreeNodeFlags_DefaultOpen)) {
+        markChanged(colorEdit3("Gold light", state.colorStyle.goldLight));
+        markChanged(colorEdit3("Gold dark", state.colorStyle.goldDark));
+        markChanged(colorEdit3("Outline color", state.colorStyle.outline));
+        markChanged(ImGui::SliderInt("Outline px", &state.colorStyle.outlinePx,
+                                     0, 24));
+    }
+    if (ImGui::CollapsingHeader("Bevel & Rim")) {
+        markChanged(ImGui::SliderInt("Bevel px", &state.colorStyle.bevelPx, 0,
+                                     24));
+        markChanged(colorEdit3("Bevel dark", state.colorStyle.bevelDark));
+        markChanged(ImGui::SliderFloat("Bevel dark opacity",
+                                       &state.colorStyle.bevelDarkOpacity, 0.f,
+                                       100.f, "%.0f%%"));
+        markChanged(colorEdit3("Bevel light", state.colorStyle.bevelLight));
+        markChanged(ImGui::SliderFloat("Bevel light opacity",
+                                       &state.colorStyle.bevelLightOpacity, 0.f,
+                                       100.f, "%.0f%%"));
+        markChanged(ImGui::SliderInt("Rim px", &state.colorStyle.rimPx, 0, 24));
+        markChanged(colorEdit3("Rim color", state.colorStyle.rim));
+        markChanged(ImGui::SliderFloat("Rim opacity",
+                                       &state.colorStyle.rimOpacity, 0.f,
+                                       100.f, "%.0f%%"));
+    }
+    if (ImGui::CollapsingHeader("Shadow")) {
+        markChanged(colorEdit3("Shadow color", state.colorStyle.shadow));
+        markChanged(ImGui::SliderFloat("Shadow opacity",
+                                       &state.colorStyle.shadowOpacity, 0.f,
+                                       100.f, "%.0f%%"));
+        markChanged(ImGui::SliderInt("Shadow dx", &state.colorStyle.shadowDx,
+                                     -64, 64));
+        markChanged(ImGui::SliderInt("Shadow dy", &state.colorStyle.shadowDy,
+                                     -64, 64));
+        markChanged(ImGui::SliderFloat("Shadow blur",
+                                       &state.colorStyle.shadowBlur, 0.f, 32.f,
+                                       "%.1f px"));
+    }
+
     ImGui::Spacing();
     if (ImGui::Button("Refresh preview", ImVec2(-1.f, 0.f))) {
         rebuildPreviews(state);
@@ -782,12 +855,18 @@ void renderApp(AppState& state, const double now) {
                         .c_str(),
                     static_cast<double>(state.fontSize));
         int sdfPreviewIndex = 0;
+        const ImU32 darkBackdrop = IM_COL32(20, 22, 28, 255);
+        const glx::Color& bg = state.colorStyle.background;
+        const ImU32 colorBackdrop =
+            IM_COL32(bg.r, bg.g, bg.b, 255);
         drawPreviewCard("Normal Bitmap", state.generated.bitmap,
-                        state.bitmapTextures, state.bitmapPreviewIndex, false);
+                        state.bitmapTextures, state.bitmapPreviewIndex,
+                        darkBackdrop);
         drawPreviewCard("SDF Bitmap", state.generated.sdf,
-                        state.sdfTextures, sdfPreviewIndex, false);
+                        state.sdfTextures, sdfPreviewIndex, darkBackdrop);
         drawPreviewCard("Color Bitmap", state.generated.color,
-                        state.colorTextures, state.colorPreviewIndex, true);
+                        state.colorTextures, state.colorPreviewIndex,
+                        colorBackdrop);
     }
     ImGui::EndChild();
 

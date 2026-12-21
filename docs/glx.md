@@ -75,6 +75,19 @@ raylib-kompatible Helfer bereit: `IsKeyUp/IsKeyPressedRepeat`, `GetKeyPressed`,
 `GetMouseWheelMove(V)` und `SetMouseCursor`. `WindowShouldClose()` reagiert auf
 den konfigurierbaren Exit-Key (Standard Escape).
 
+`glx::ShowFPS()` zeichnet die aktuelle Bildrate als Overlay mit der
+eingebetteten Standardschrift. Signatur:
+
+```cpp
+void ShowFPS(GlxTextAlignH horizontal = GlxTextAlignH::Right,
+             GlxTextAlignV vertical   = GlxTextAlignV::Top,
+             Color color              = Color{255, 255, 255, 255},
+             f32 size                 = 20.f);
+```
+
+Standard ist oben rechts, weiß, 20 px. Die Ausrichtung bezieht sich auf die
+tatsächliche Glyphen-Bounding-Box; Blend- und Depth-State werden wiederhergestellt.
+
 ## Schriften
 
 `GLX/FontBinary.hpp` liest und schreibt das SGL-Binärformat `.sglfont`

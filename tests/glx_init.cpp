@@ -205,6 +205,9 @@ void main()
     CHECK(glx::IsGamepadConnected(0) == (glxJoystickIsGamepad(0) != 0));
     glx::BeginFrame();
     (void) input;
+    glx::ShowFPS();
+    glx::ShowFPS(glx::GlxTextAlignH::Center, glx::GlxTextAlignV::Center,
+                 glx::Color{200, 60, 60, 255}, 24.f);
 
     // Neu deklarierte raylib-kompatible Helfer.
     CHECK(glx::IsKeyUp(GLX_KEY_ESCAPE));

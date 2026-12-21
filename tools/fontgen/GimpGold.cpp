@@ -1,10 +1,13 @@
 #include "GimpGold.hpp"
 
-#include <sgl/Image.hpp>
+#include "FontGenerator.hpp"
+
+#include <GLX/Image.hpp>
 
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
@@ -14,6 +17,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 
 #if defined(_WIN32)
 #include <process.h>
@@ -105,8 +109,7 @@ Manifest ReadManifest(const std::filesystem::path& file) {
                 glyph.cellWidth >> glyph.cellHeight >> glyph.bodyX >>
                 glyph.bodyY;
             if (stream.fail() || glyph.cellWidth <= 0 || glyph.cellHeight <= 0) {
-                Throw("Ungueltiger Glypheneintrag im Manifest: " +
-                      file.string());
+                Throw("Ungueltiger Glypheneintrag im Manifest: " + file.string());
             }
             manifest.glyphs.push_back(glyph);
         } else {
@@ -130,7 +133,7 @@ public:
             std::chrono::steady_clock::now().time_since_epoch().count());
         for (u32 attempt = 0; attempt < 100; ++attempt) {
             auto candidate =
-                base / ("sgl-fontgen-" + std::to_string(stamp) + "-" +
+                base / ("glx-fontgen-" + std::to_string(stamp) + "-" +
                         std::to_string(attempt));
             std::error_code error;
             if (std::filesystem::create_directory(candidate, error)) {
@@ -261,10 +264,28 @@ ProcessResult RunProcess(
     return result;
 }
 
-std::vector<u32> PrintableCodepoints(const sgl::Font& font) {
+void AppendUtf8(std::string& out, const u32 codepoint) {
+    if (codepoint < 0x80u) {
+        out.push_back(static_cast<char>(codepoint));
+    } else if (codepoint < 0x800u) {
+        out.push_back(static_cast<char>(0xC0u | (codepoint >> 6)));
+        out.push_back(static_cast<char>(0x80u | (codepoint & 0x3Fu)));
+    } else if (codepoint < 0x10000u) {
+        out.push_back(static_cast<char>(0xE0u | (codepoint >> 12)));
+        out.push_back(static_cast<char>(0x80u | ((codepoint >> 6) & 0x3Fu)));
+        out.push_back(static_cast<char>(0x80u | (codepoint & 0x3Fu)));
+    } else {
+        out.push_back(static_cast<char>(0xF0u | (codepoint >> 18)));
+        out.push_back(static_cast<char>(0x80u | ((codepoint >> 12) & 0x3Fu)));
+        out.push_back(static_cast<char>(0x80u | ((codepoint >> 6) & 0x3Fu)));
+        out.push_back(static_cast<char>(0x80u | (codepoint & 0x3Fu)));
+    }
+}
+
+std::vector<u32> PrintableCodepoints(const glx::FontBinaryData& font) {
     std::vector<u32> result;
-    result.reserve(font.getGlyphs().size());
-    for (const sgl::Glyph& glyph : font.getGlyphs()) {
+    result.reserve(font.glyphs.size());
+    for (const glx::FontBinaryGlyph& glyph : font.glyphs) {
         const u32 codepoint = glyph.codepoint;
         if (codepoint < 0x20u ||
             (codepoint >= 0x7Fu && codepoint <= 0x9Fu)) {
@@ -278,19 +299,24 @@ std::vector<u32> PrintableCodepoints(const sgl::Font& font) {
 }  // namespace
 
 std::filesystem::path DefaultGimpScriptPath() {
-    if (const char* fromEnvironment = std::getenv("SGL_GIMP_ATLAS_SCRIPT");
-        fromEnvironment != nullptr && fromEnvironment[0] != '\0') {
-        return fromEnvironment;
+    for (const char* name :
+         {"GLX_GIMP_ATLAS_SCRIPT", "SGL_GIMP_ATLAS_SCRIPT"}) {
+        if (const char* fromEnvironment = std::getenv(name);
+            fromEnvironment != nullptr && fromEnvironment[0] != '\0') {
+            return fromEnvironment;
+        }
     }
-#ifdef SGL_FONTGEN_GIMP_SCRIPT
+#ifdef GLX_FONTGEN_GIMP_SCRIPT
+    return GLX_FONTGEN_GIMP_SCRIPT;
+#elif defined(SGL_FONTGEN_GIMP_SCRIPT)
     return SGL_FONTGEN_GIMP_SCRIPT;
 #else
     return {};
 #endif
 }
 
-sgl::Font LoadGimpGoldFont(const GimpGoldRequest& request,
-                           const std::span<const u32> codepoints) {
+GimpGoldResult LoadGimpGoldFont(const GimpGoldRequest& request,
+                                const std::span<const u32> codepoints) {
     if (request.input.empty()) {
         Throw("Eingabeschrift fehlt.");
     }
@@ -303,21 +329,22 @@ sgl::Font LoadGimpGoldFont(const GimpGoldRequest& request,
                                       : request.script.string()));
     }
     if (request.size <= 0.0f || !std::isfinite(request.size)) {
-        Throw("Ungueltige Schriftgroesse fuer --style gold.");
+        Throw("Ungueltige Schriftgroesse fuer den Farbfont.");
     }
 
-    // Metriken, Advances, Kerning und Fallback kommen aus derselben
-    // FreeType-Auswertung wie bei den uebrigen Schriftmodi.
-    const sgl::Font source =
-        sgl::Font::LoadBitmap(request.input, request.size, codepoints);
-    const std::vector<u32> actualCodepoints = PrintableCodepoints(source);
+    // Metriken, Advances, Kerning und Fallback aus dem normalen Bitmap-Face.
+    const GeneratedAtlasFont source =
+        GenerateBitmapFace(request.input, request.size, codepoints);
+    const glx::FontBinaryData& sourceBinary = source.binary;
+    const std::vector<u32> actualCodepoints =
+        PrintableCodepoints(sourceBinary);
     if (actualCodepoints.empty()) {
         Throw("Die Schrift enthaelt keine darstellbaren Glyphen.");
     }
 
     std::string characters;
     for (const u32 codepoint : actualCodepoints) {
-        characters += sgl::EncodeUtf8(codepoint);
+        AppendUtf8(characters, codepoint);
     }
 
     TempDirectory temp;
@@ -378,9 +405,9 @@ sgl::Font LoadGimpGoldFont(const GimpGoldRequest& request,
     }
 
     const Manifest manifest = ReadManifest(manifestFile);
-    sgl::LoadOptions loadOptions;
-    loadOptions.forceFormat = sgl::ImageFormat::Rgba;
-    sgl::Image atlas = sgl::ImageIO::Load(atlasFile, loadOptions);
+    glx::LoadOptions loadOptions;
+    loadOptions.forceFormat = glx::ImageFormat::Rgba;
+    glx::Image atlas = glx::ImageIO::Load(atlasFile, loadOptions);
     if (atlas.getWidth() != manifest.width ||
         atlas.getHeight() != manifest.height) {
         Throw("GIMP-Atlas und Manifest haben unterschiedliche Groessen.");
@@ -391,18 +418,28 @@ sgl::Font LoadGimpGoldFont(const GimpGoldRequest& request,
     for (const ManifestGlyph& glyph : manifest.glyphs) {
         entries[glyph.codepoint] = &glyph;
     }
+    std::unordered_map<u32, const glx::FontBinaryGlyph*> sourceGlyphs;
+    sourceGlyphs.reserve(sourceBinary.glyphs.size());
+    for (const glx::FontBinaryGlyph& glyph : sourceBinary.glyphs) {
+        sourceGlyphs[glyph.codepoint] = &glyph;
+    }
 
-    const sgl::FontMetrics metrics = source.getMetrics();
-    sgl::Font colorFont =
-        sgl::Font::FromColorBitmap(std::move(atlas), metrics);
-    colorFont.setUnitsPerEm(source.getUnitsPerEm());
+    GimpGoldResult result;
+    glx::FontBinaryData& color = result.binary;
+    color.family = sourceBinary.family;
+    color.header.kind = static_cast<u32>(glx::FontBinaryKind::Color);
+    color.header.flags = 0;
+    color.header.fallback = sourceBinary.header.fallback;
+    color.header.unitsPerEm = sourceBinary.header.unitsPerEm;
+    color.header.emSize = sourceBinary.header.emSize;
+    color.header.ascent = sourceBinary.header.ascent;
+    color.header.descent = sourceBinary.header.descent;
+    color.header.lineHeight = sourceBinary.header.lineHeight;
+    color.header.spread = 0.f;
+    color.header.faceCount = 1;
 
-    // Das Atlasbild wurde oben in colorFont verschoben; fuer das Zuschneiden
-    // steht es dort weiterhin gueltig zur Verfuegung.
-    const sgl::Image& colorAtlas = colorFont.getAtlas();
-    const i32 atlasWidth = colorAtlas.getWidth();
-    const i32 atlasHeight = colorAtlas.getHeight();
-
+    const i32 atlasWidth = atlas.getWidth();
+    const i32 atlasHeight = atlas.getHeight();
     for (const u32 codepoint : actualCodepoints) {
         const auto found = entries.find(codepoint);
         if (found == entries.end()) {
@@ -410,14 +447,14 @@ sgl::Font LoadGimpGoldFont(const GimpGoldRequest& request,
             code << std::uppercase << std::hex << codepoint;
             Throw("Glyphe U+" + code.str() + " fehlt im GIMP-Manifest.");
         }
+        const auto sourceFound = sourceGlyphs.find(codepoint);
+        if (sourceFound == sourceGlyphs.end()) continue;
+        const glx::FontBinaryGlyph& sourceGlyph = *sourceFound->second;
         const ManifestGlyph& placement = *found->second;
-        const sgl::Glyph* sourceGlyph =
-            source.hasGlyph(codepoint) ? source.getGlyph(codepoint) : nullptr;
-        if (sourceGlyph == nullptr) continue;
 
-        sgl::Glyph glyph;
+        glx::FontBinaryGlyph glyph;
         glyph.codepoint = codepoint;
-        glyph.advance = sourceGlyph->advance;
+        glyph.advance = sourceGlyph.advance;
 
         const i32 minX = std::clamp(placement.cellX, 0, atlasWidth);
         const i32 minY = std::clamp(placement.cellY, 0, atlasHeight);
@@ -432,7 +469,7 @@ sgl::Font LoadGimpGoldFont(const GimpGoldRequest& request,
         i32 bottom = minY - 1;
         for (i32 y = minY; y < maxY; ++y) {
             for (i32 x = minX; x < maxX; ++x) {
-                if (colorAtlas.getChannel(x, y, 3) == 0) continue;
+                if (atlas.getChannel(x, y, 3) == 0) continue;
                 left = std::min(left, x);
                 top = std::min(top, y);
                 right = std::max(right, x);
@@ -443,30 +480,29 @@ sgl::Font LoadGimpGoldFont(const GimpGoldRequest& request,
         if (right >= left && bottom >= top) {
             const i32 width = right - left + 1;
             const i32 height = bottom - top + 1;
-            glyph.atlas = sgl::Rectangle{
+            glyph.atlas = glx::FontGlyphRect{
                 static_cast<f32>(left), static_cast<f32>(top),
                 static_cast<f32>(width), static_cast<f32>(height)};
             glyph.bearing.x =
-                sourceGlyph->bearing.x +
+                sourceGlyph.bearing.x +
                 static_cast<f32>(left - placement.bodyX);
             glyph.bearing.y =
-                metrics.ascent +
+                sourceBinary.header.ascent +
                 static_cast<f32>(placement.bodyY - top);
         }
-        colorFont.addGlyph(glyph);
+        color.glyphs.push_back(glyph);
     }
 
-    for (const sgl::KerningPair& pair : source.getKerningPairs()) {
-        colorFont.addKerning(pair.left, pair.right, pair.adjustment);
+    color.kerning = sourceBinary.kerning;
+    color.atlasPng = glx::ImageIO::Encode(atlas, glx::ImageFileFormat::Png);
+    color.header.glyphCount = static_cast<u32>(color.glyphs.size());
+    color.header.kerningCount = static_cast<u32>(color.kerning.size());
+    color.header.payloadBytes = static_cast<u32>(color.atlasPng.size());
+    if (color.glyphs.empty()) {
+        Throw("GIMP-Farbfont enthaelt keine Glyphen.");
     }
-    if (const std::optional<u32> fallback = source.getFallback();
-        fallback.has_value()) {
-        colorFont.setFallback(*fallback);
-    }
-    if (!colorFont.isValid()) {
-        Throw("GIMP-Gold-Schrift enthaelt keine Glyphen.");
-    }
-    return colorFont;
+    result.atlas = std::move(atlas);
+    return result;
 }
 
 }  // namespace fontgen

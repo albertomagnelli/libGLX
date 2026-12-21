@@ -129,6 +129,7 @@ while (!glx::WindowShouldClose())
     glx::BeginFrame();  // genau ein Event-Poll pro Frame
     if (glx::IsKeyPressed(GLX_KEY_ESCAPE))
         break;
+    glx::ShowFPS();     // FPS-Overlay: oben rechts, weiß, 20 px
     // Zeichnen ...
 }
 ```
