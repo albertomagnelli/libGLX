@@ -195,6 +195,35 @@ void main()
     CHECK(glx::WaveFormat(wave, 24000, 32, 1));
     CHECK(wave.getSampleRate() == 24000 && wave.getChannels() == 1);
 
+    // Input-Snapshot: genau ein Poll pro BeginFrame, Kanten gegen Vorframe.
+    glx::BeginFrame();
+    const glx::GlxInputState& input = glx::GetInputState();
+    CHECK(input.keys.size() == glx::kKeyCount);
+    CHECK(input.mouseButtons.size() == glx::kMouseButtonCount);
+    CHECK(input.mouseDelta.x == 0 && input.mouseDelta.y == 0);
+    CHECK(glx::IsJoystickConnected(0) == (glxJoystickPresent(0) != 0));
+    CHECK(glx::IsGamepadConnected(0) == (glxJoystickIsGamepad(0) != 0));
+    glx::BeginFrame();
+    (void) input;
+
+    // Neu deklarierte raylib-kompatible Helfer.
+    CHECK(glx::IsKeyUp(GLX_KEY_ESCAPE));
+    CHECK(glx::GetKeyName(GLX_KEY_A) != nullptr);
+    CHECK(glx::IsMouseButtonUp(GLX_MOUSE_BUTTON_LEFT));
+    CHECK(glx::GetMouseX() == glx::GetMousePosition().x);
+    CHECK(glx::GetMouseY() == glx::GetMousePosition().y);
+    CHECK(glx::GetMouseWheelMoveV().x == glx::GetMouseScroll().x);
+    CHECK(glx::GetGamepadAxisCount(0) >= 0);
+    CHECK(glx::GetGamepadButtonPressed() == -1);
+    CHECK(glx::GetGamepadName(0) != nullptr);
+    CHECK(glx::SetGamepadMappings(nullptr) >= 0);
+    glx::SetExitKey(GLX_KEY_ESCAPE);
+    glx::SetMouseOffset(0, 0);
+    glx::SetMouseScale(1.f, 1.f);
+    glx::SetMouseCursor(0);
+    CHECK(glx::GetKeyPressed() == 0);
+    CHECK(glx::GetCharPressed() == 0);
+
     std::printf("Ergebnis: %d Fehler\n", failures);
     // Kein glxDestroyWindow / glxTerminate: die globale Struktur räumt beim
     // Programmende auf.

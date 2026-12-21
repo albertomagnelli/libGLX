@@ -18,14 +18,68 @@ target_sources(glx PRIVATE gamepad_database.cpp gamepad_db.h
                            ../GpuTimer.cpp ../Image.cpp ../Noise.cpp
                            ../Shader.cpp ../Texture.cpp
                            ../Audio.cpp ../AudioCodecs.cpp
+                           ../Font.cpp ../FontBinary.cpp ../DefaultFont.cpp
                            audio/miniaudio.c audio/qoa_impl.c
                            audio/jar_xm_impl.c audio/stb_vorbis.c)
 target_include_directories(glx PRIVATE "${GLX_BINARY_DIR}/src/generated"
                                       "${GLX_SOURCE_DIR}/src/backend/stb"
-                                      "${GLX_SOURCE_DIR}/src/backend/audio")
+                                      "${GLX_SOURCE_DIR}/src/backend/audio"
+                                      "${GLX_SOURCE_DIR}/third_party/freetype/include"
+                                      "${GLX_SOURCE_DIR}/third_party/model")
+
+# Vendored FreeType: only the modules needed for TrueType/CFF outlines.
+set(GLX_FREETYPE_SOURCES
+    ../../third_party/freetype/src/autofit/autofit.c
+    ../../third_party/freetype/src/base/ftbase.c
+    ../../third_party/freetype/src/base/ftbbox.c
+    ../../third_party/freetype/src/base/ftbdf.c
+    ../../third_party/freetype/src/base/ftbitmap.c
+    ../../third_party/freetype/src/base/ftcid.c
+    ../../third_party/freetype/src/base/ftfstype.c
+    ../../third_party/freetype/src/base/ftgasp.c
+    ../../third_party/freetype/src/base/ftglyph.c
+    ../../third_party/freetype/src/base/ftgxval.c
+    ../../third_party/freetype/src/base/ftinit.c
+    ../../third_party/freetype/src/base/ftmm.c
+    ../../third_party/freetype/src/base/ftotval.c
+    ../../third_party/freetype/src/base/ftpatent.c
+    ../../third_party/freetype/src/base/ftpfr.c
+    ../../third_party/freetype/src/base/ftstroke.c
+    ../../third_party/freetype/src/base/ftsynth.c
+    ../../third_party/freetype/src/base/fttype1.c
+    ../../third_party/freetype/src/base/ftwinfnt.c
+    ../../third_party/freetype/src/cff/cff.c
+    ../../third_party/freetype/src/psaux/psaux.c
+    ../../third_party/freetype/src/pshinter/pshinter.c
+    ../../third_party/freetype/src/psnames/psnames.c
+    ../../third_party/freetype/src/raster/raster.c
+    ../../third_party/freetype/src/sfnt/sfnt.c
+    ../../third_party/freetype/src/smooth/smooth.c
+    ../../third_party/freetype/src/truetype/truetype.c)
+if (WIN32)
+    list(APPEND GLX_FREETYPE_SOURCES
+         ../../third_party/freetype/builds/windows/ftsystem.c
+         ../../third_party/freetype/builds/windows/ftdebug.c)
+elseif (UNIX)
+    list(APPEND GLX_FREETYPE_SOURCES
+         ../../third_party/freetype/builds/unix/ftsystem.c
+         ../../third_party/freetype/src/base/ftdebug.c)
+else()
+    list(APPEND GLX_FREETYPE_SOURCES
+         ../../third_party/freetype/src/base/ftsystem.c
+         ../../third_party/freetype/src/base/ftdebug.c)
+endif()
+target_sources(glx PRIVATE ${GLX_FREETYPE_SOURCES}
+                           GposKerning.c FreeTypeFace.cpp ../MeshFont.cpp)
+target_compile_definitions(glx PRIVATE FT2_BUILD_LIBRARY)
+if (UNIX)
+    target_compile_definitions(glx PRIVATE HAVE_UNISTD_H=1 HAVE_FCNTL_H=1)
+endif()
+
 # Third-Party-C-Implementierungen nicht mit den Projekt-Warnungen überziehen.
 set_source_files_properties(audio/miniaudio.c audio/qoa_impl.c
                             audio/jar_xm_impl.c audio/stb_vorbis.c
+                            ${GLX_FREETYPE_SOURCES} GposKerning.c
                             PROPERTIES COMPILE_OPTIONS "-w")
 set_target_properties(glx PROPERTIES CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON)
 
@@ -36,6 +90,8 @@ if (UNIX AND GLX_BUILD_SHARED_LIBRARY)
                                 ../Framebuffer.cpp ../Geometry.cpp ../GpuTimer.cpp
                                 ../Image.cpp ../Noise.cpp ../Shader.cpp ../Texture.cpp
                                 ../Audio.cpp ../AudioCodecs.cpp
+                                ../Font.cpp ../FontBinary.cpp ../DefaultFont.cpp
+                                ../MeshFont.cpp
                                 PROPERTIES COMPILE_OPTIONS "-fvisibility=default")
 endif()
 

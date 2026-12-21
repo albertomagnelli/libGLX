@@ -9,6 +9,7 @@ string(COMPARE EQUAL "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}" GLX_STA
 option(BUILD_SHARED_LIBS "Build shared libraries" OFF)
 option(GLX_BUILD_EXAMPLES "Build the GLX example programs" ${GLX_STANDALONE})
 option(GLX_BUILD_TESTS "Build the GLX test programs" ${GLX_STANDALONE})
+option(GLX_BUILD_TOOLS "Build the GLX tools" ${GLX_STANDALONE})
 option(GLX_BUILD_DOCS "Build the GLX documentation" ON)
 option(GLX_BUILD_GLAD "Include the generated glad OpenGL 4.6 core loader" ON)
 option(GLX_INSTALL "Generate installation target" ON)
@@ -101,6 +102,10 @@ endif()
 
 if (GLX_BUILD_TESTS)
     add_subdirectory(tests)
+endif()
+
+if (GLX_BUILD_TOOLS)
+    add_subdirectory(tools)
 endif()
 
 if (GLX_BUILD_DOCS)

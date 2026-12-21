@@ -54,6 +54,44 @@ und No-Error. Ohne Argument gelten die Defaults; `majorVersion = 0` bedeutet
 „höchste verfügbare Version ermitteln“. `tests/glx_init_hints` prüft einen
 320×240-Fensteraufruf mit Titel und 4 Samples.
 
+## Frame-Input
+
+`glx::BeginFrame()` pollt die Events genau einmal und sammelt danach den
+Tastatur-, Maus- und Joystick-/Gamepad-Zustand in `GlxInputState` (raylib-
+Art): `current` wird mit dem Vorframe verglichen, daraus entstehen
+`keysPressed/Released`, `mouseButtonsPressed/Released` und
+`gamepadButtonsPressed/Released`. Mausposition und -Delta kommen von
+`glxGetCursorPos`, der Scroll-Vektor wird im Scroll-Callback akkumuliert und
+pro Frame zurückgesetzt. Für alle 16 Joystick-Slots werden Rohachsen,
+Rohbuttons, Hats und – falls gemappt – `GLXgamepadstate` übernommen.
+Helper: `IsKeyDown/Pressed/Released`, `IsMouseButton*`, `GetMousePosition/Delta/Scroll`,
+`IsGamepadButton*`, `GetGamepadAxis`, `IsJoystickConnected`, `IsGamepadConnected`.
+`GetInputState()` liefert das komplette Snapshot-Array. Zusätzlich stehen
+raylib-kompatible Helfer bereit: `IsKeyUp/IsKeyPressedRepeat`, `GetKeyPressed`,
+`GetCharPressed`, `GetKeyName`, `SetExitKey`, `IsGamepadAvailable`,
+`GetGamepadName`, `IsGamepadButtonUp`, `GetGamepadButtonPressed`,
+`GetGamepadAxisCount/Movement`, `SetGamepadMappings`, `SetGamepadVibration`,
+`IsMouseButtonUp`, `GetMouseX/Y`, `SetMousePosition/Offset/Scale`,
+`GetMouseWheelMove(V)` und `SetMouseCursor`. `WindowShouldClose()` reagiert auf
+den konfigurierbaren Exit-Key (Standard Escape).
+
+## Schriften
+
+`GLX/FontBinary.hpp` liest und schreibt das SGL-Binärformat `.sglfont`
+(Little-Endian: 80-Byte-Header, UTF-8-Familienname, 32-Byte-Glyphen,
+12-Byte-Kerning, PNG- oder Mesh-Payload). `glx::LoadFontBinary`,
+`TryLoadFontBinary` und `SaveFontBinary` arbeiten direkt auf den rohen
+Daten. Darauf aufbauend liefert `GLX/Font.hpp` einen Atlas-Font
+(`glx::Font::Load`, `FontKind::Bitmap/Sdf/Msdf`, Metriken, Kerning,
+`Image`-Atlas) und `GLX/MeshFont.hpp` einen gebackenen Mesh-Font
+(`glx::MeshFont::Load`, Positionen/Normalen/Indizes in EM-Einheiten).
+`tests/glx_font` prüft das Format an `examples/CloisterBlack.sglfont`, einen
+Mesh-Roundtrip und den vollständigen `Font3d`-Pfad (FreeType → earcut →
+Extrusion → `saveBinary`). `examples/font-text` zeigt die praktische Nutzung:
+Atlas-Textur, Glyphen-Quads, Kerning und SDF-Shading. `examples/meshfont-3d`
+zeigt extrudierte 3D-Schrift mit Blinn-Phong, Rim-Light, Bodengitter und
+weichem Schatten; `F` schaltet Drahtgitter, `--frame FILE` schreibt ein PNG.
+
 Zusätzlich stellt `Glx.hpp` Window-/Monitor-Wrapper im raylib-Stil bereit:
 `WindowShouldClose`, `IsWindowReady/Fullscreen/Hidden/Minimized/Maximized/
 Focused/Resized`, `ToggleFullscreen`, `ToggleBorderlessWindowed`,

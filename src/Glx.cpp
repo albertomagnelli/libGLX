@@ -13,6 +13,7 @@
 #include <array>
 #include <cstdio>
 #include <cstdlib>
+#include <deque>
 #include <span>
 #include <string>
 #include <utility>
@@ -58,6 +59,62 @@ namespace glx
         void framebufferSizeCallback(GLXwindow*, int, int)
         {
             resizedFlag() = true;
+        }
+
+        struct InputCache
+        {
+            GlxInputState state{};
+            ivec2 lastMouse{};
+            ivec2 scrollAccum{};
+            ivec2 mouseOffset{0, 0};
+            f32 mouseScaleX{1.f};
+            f32 mouseScaleY{1.f};
+            std::deque<i32> keyPressedQueue;
+            std::deque<i32> charPressedQueue;
+            i32 lastGamepadButton{-1};
+            i32 exitKey{GLX_KEY_ESCAPE};
+            std::array<GLXcursor*, 11> cursors{};
+            bool firstFrame{true};
+        };
+
+        InputCache& inputCache()
+        {
+            static InputCache cache;
+            return cache;
+        }
+
+        void destroyCursors()
+        {
+            auto& cursors = inputCache().cursors;
+            for (GLXcursor* cursor : cursors)
+            {
+                if (cursor)
+                    glxDestroyCursor(cursor);
+                cursor = nullptr;
+            }
+        }
+
+        void scrollCallback(GLXwindow*, double xOffset, double yOffset)
+        {
+            InputCache& cache = inputCache();
+            cache.scrollAccum.x += static_cast<i32>(xOffset);
+            cache.scrollAccum.y += static_cast<i32>(yOffset);
+        }
+
+        void keyCallback(GLXwindow*, int key, int, int action, int)
+        {
+            InputCache& cache = inputCache();
+            if (key < 0 || static_cast<std::size_t>(key) >= kKeyCount)
+                return;
+            if (action == GLX_PRESS)
+                cache.keyPressedQueue.push_back(key);
+            else if (action == GLX_REPEAT)
+                cache.state.keysRepeat[static_cast<std::size_t>(key)] = 1;
+        }
+
+        void charCallback(GLXwindow*, unsigned int codepoint)
+        {
+            inputCache().charPressedQueue.push_back(static_cast<i32>(codepoint));
         }
 
         struct WindowRect
@@ -150,9 +207,13 @@ namespace glx
             return best ? best : glxGetPrimaryMonitor();
         }
 
+        void shutdown(GlxRuntime& state, const bool log);
+        void destroyCursors();
+
         void shutdown(GlxRuntime& state, const bool log)
         {
             CloseAudioDevice();
+            destroyCursors();
             if (state.window)
             {
                 glxDestroyWindow(state.window);
@@ -377,6 +438,9 @@ namespace glx
         }
         state.window = window;
         glxSetFramebufferSizeCallback(window, framebufferSizeCallback);
+        glxSetScrollCallback(window, scrollCallback);
+        glxSetKeyCallback(window, keyCallback);
+        glxSetCharCallback(window, charCallback);
         resizedFlag() = false;
         applySizeLimits(window);
 
@@ -429,8 +493,10 @@ namespace glx
     bool WindowShouldClose()
     {
         GLXwindow* const window = GetGlxWindow();
-        return window &&
-               (glxWindowShouldClose(window) || glxGetKey(window, GLX_KEY_ESCAPE) == GLX_PRESS);
+        if (!window)
+            return false;
+        const i32 exitKey = inputCache().exitKey;
+        return glxWindowShouldClose(window) || (exitKey > 0 && IsKeyPressed(exitKey));
     }
 
     bool IsWindowReady()
@@ -799,5 +865,387 @@ namespace glx
         GLXwindow* const window = GetGlxWindow();
         const char* const text = window ? glxGetClipboardString(window) : nullptr;
         return text ? std::string(text) : std::string();
+    }
+
+    static_assert(kKeyCount > GLX_KEY_LAST);
+    static_assert(kMouseButtonCount > GLX_MOUSE_BUTTON_LAST);
+    static_assert(kJoystickCount > GLX_JOYSTICK_LAST);
+    static_assert(kGamepadButtonCount == GLX_GAMEPAD_BUTTON_LAST + 1);
+    static_assert(kGamepadAxisCount == GLX_GAMEPAD_AXIS_LAST + 1);
+
+    void BeginFrame()
+    {
+        GLXwindow* const window = GetGlxWindow();
+        if (!window)
+            return;
+
+        // Ein Poll pro Frame, wie in raylibs PollInputEvents().
+        glxPollEvents();
+
+        InputCache& cache = inputCache();
+        GlxInputState& state = cache.state;
+        cache.lastGamepadButton = -1;
+
+        for (std::size_t i = 0;  i < kKeyCount;  i++)
+        {
+            state.keysPrevious[i] = state.keys[i];
+            state.keysRepeat[i] = 0;
+        }
+        for (std::size_t i = 0;  i < kKeyCount;  i++)
+        {
+            // GLX-Tasten: Nur druckbare Zeichen ab 32 und benannte Tasten
+            // darüber; 0 (Unknown) und 1..31 sind nicht abfragbar.
+            const bool validKey = i >= 32;
+            const int value = validKey && i <= static_cast<std::size_t>(GLX_KEY_LAST)
+                                  ? glxGetKey(window, static_cast<int>(i)) : GLX_RELEASE;
+            state.keys[i] = (value == GLX_PRESS || value == GLX_REPEAT) ? 1 : 0;
+            state.keysPressed[i] = state.keys[i] && !state.keysPrevious[i] ? 1 : 0;
+            state.keysReleased[i] = !state.keys[i] && state.keysPrevious[i] ? 1 : 0;
+        }
+
+        for (std::size_t i = 0;  i < kMouseButtonCount;  i++)
+            state.mouseButtonsPrevious[i] = state.mouseButtons[i];
+        for (std::size_t i = 0;  i < kMouseButtonCount;  i++)
+        {
+            const int value = i <= static_cast<std::size_t>(GLX_MOUSE_BUTTON_LAST)
+                                  ? glxGetMouseButton(window, static_cast<int>(i)) : GLX_RELEASE;
+            state.mouseButtons[i] = value == GLX_PRESS ? 1 : 0;
+            state.mouseButtonsPressed[i] = state.mouseButtons[i] && !state.mouseButtonsPrevious[i] ? 1 : 0;
+            state.mouseButtonsReleased[i] = !state.mouseButtons[i] && state.mouseButtonsPrevious[i] ? 1 : 0;
+        }
+
+        double mouseX = 0.0;
+        double mouseY = 0.0;
+        glxGetCursorPos(window, &mouseX, &mouseY);
+        const ivec2 mouse{
+            static_cast<i32>((mouseX - cache.mouseOffset.x) * cache.mouseScaleX),
+            static_cast<i32>((mouseY - cache.mouseOffset.y) * cache.mouseScaleY)};
+        if (cache.firstFrame)
+        {
+            cache.lastMouse = mouse;
+            cache.firstFrame = false;
+        }
+        state.mousePosition = mouse;
+        state.mouseDelta = mouse - cache.lastMouse;
+        cache.lastMouse = mouse;
+        state.mouseScroll = cache.scrollAccum;
+        cache.scrollAccum = ivec2{0, 0};
+
+        for (int jid = 0;  jid < static_cast<int>(kJoystickCount);  jid++)
+        {
+            auto& connected = state.joystickConnected[static_cast<std::size_t>(jid)];
+            auto& padConnected = state.gamepadConnected[static_cast<std::size_t>(jid)];
+            auto& padButtons = state.gamepadButtons[static_cast<std::size_t>(jid)];
+            auto& padPrevious = state.gamepadButtonsPrevious[static_cast<std::size_t>(jid)];
+            auto& padPressed = state.gamepadButtonsPressed[static_cast<std::size_t>(jid)];
+            auto& padReleased = state.gamepadButtonsReleased[static_cast<std::size_t>(jid)];
+            auto& padAxes = state.gamepadAxes[static_cast<std::size_t>(jid)];
+
+            connected = glxJoystickPresent(jid) ? 1 : 0;
+            if (!connected)
+            {
+                padConnected = 0;
+                padButtons.fill(0);
+                padPrevious.fill(0);
+                padPressed.fill(0);
+                padReleased.fill(0);
+                padAxes.fill(0.f);
+                state.joystickAxes[static_cast<std::size_t>(jid)].fill(0.f);
+                state.joystickButtons[static_cast<std::size_t>(jid)].fill(0);
+                state.joystickHats[static_cast<std::size_t>(jid)].fill(0);
+                continue;
+            }
+
+            int count = 0;
+            const float* axes = glxGetJoystickAxes(jid, &count);
+            for (int i = 0;  axes && i < count && i < static_cast<int>(kJoystickAxisCount);  i++)
+                state.joystickAxes[static_cast<std::size_t>(jid)][static_cast<std::size_t>(i)] = axes[i];
+
+            count = 0;
+            const unsigned char* buttons = glxGetJoystickButtons(jid, &count);
+            for (int i = 0;  buttons && i < count && i < 32;  i++)
+                state.joystickButtons[static_cast<std::size_t>(jid)][static_cast<std::size_t>(i)] = buttons[i];
+
+            count = 0;
+            const unsigned char* hats = glxGetJoystickHats(jid, &count);
+            for (int i = 0;  hats && i < count && i < static_cast<int>(kJoystickHatCount);  i++)
+                state.joystickHats[static_cast<std::size_t>(jid)][static_cast<std::size_t>(i)] = hats[i];
+
+            padConnected = glxJoystickIsGamepad(jid) ? 1 : 0;
+            GLXgamepadstate pad{};
+            if (!padConnected || !glxGetGamepadState(jid, &pad))
+            {
+                padButtons.fill(0);
+                padPrevious.fill(0);
+                padPressed.fill(0);
+                padReleased.fill(0);
+                padAxes.fill(0.f);
+                continue;
+            }
+
+            for (std::size_t b = 0;  b < kGamepadButtonCount;  b++)
+            {
+                padPrevious[b] = padButtons[b];
+                padButtons[b] = pad.buttons[b] == GLX_PRESS ? 1 : 0;
+                padPressed[b] = padButtons[b] && !padPrevious[b] ? 1 : 0;
+                padReleased[b] = !padButtons[b] && padPrevious[b] ? 1 : 0;
+                if (padPressed[b])
+                    cache.lastGamepadButton = static_cast<i32>(b);
+            }
+            for (std::size_t a = 0;  a < kGamepadAxisCount;  a++)
+                padAxes[a] = pad.axes[a];
+        }
+    }
+
+    const GlxInputState& GetInputState() noexcept
+    {
+        return inputCache().state;
+    }
+
+    bool IsKeyDown(const i32 key)
+    {
+        return key >= 0 && static_cast<std::size_t>(key) < kKeyCount &&
+               GetInputState().keys[static_cast<std::size_t>(key)] != 0;
+    }
+
+    bool IsKeyPressed(const i32 key)
+    {
+        return key >= 0 && static_cast<std::size_t>(key) < kKeyCount &&
+               GetInputState().keysPressed[static_cast<std::size_t>(key)] != 0;
+    }
+
+    bool IsKeyReleased(const i32 key)
+    {
+        return key >= 0 && static_cast<std::size_t>(key) < kKeyCount &&
+               GetInputState().keysReleased[static_cast<std::size_t>(key)] != 0;
+    }
+
+    bool IsMouseButtonDown(const i32 button)
+    {
+        return button >= 0 && static_cast<std::size_t>(button) < kMouseButtonCount &&
+               GetInputState().mouseButtons[static_cast<std::size_t>(button)] != 0;
+    }
+
+    bool IsMouseButtonPressed(const i32 button)
+    {
+        return button >= 0 && static_cast<std::size_t>(button) < kMouseButtonCount &&
+               GetInputState().mouseButtonsPressed[static_cast<std::size_t>(button)] != 0;
+    }
+
+    bool IsMouseButtonReleased(const i32 button)
+    {
+        return button >= 0 && static_cast<std::size_t>(button) < kMouseButtonCount &&
+               GetInputState().mouseButtonsReleased[static_cast<std::size_t>(button)] != 0;
+    }
+
+    ivec2 GetMousePosition() { return GetInputState().mousePosition; }
+    ivec2 GetMouseDelta() { return GetInputState().mouseDelta; }
+    ivec2 GetMouseScroll() noexcept { return GetInputState().mouseScroll; }
+
+    bool IsGamepadButtonDown(const i32 jid, const i32 button)
+    {
+        return jid >= 0 && jid < static_cast<i32>(kJoystickCount) && button >= 0 &&
+               button < static_cast<i32>(kGamepadButtonCount) &&
+               GetInputState().gamepadButtons[static_cast<std::size_t>(jid)][static_cast<std::size_t>(button)] != 0;
+    }
+
+    bool IsGamepadButtonPressed(const i32 jid, const i32 button)
+    {
+        return jid >= 0 && jid < static_cast<i32>(kJoystickCount) && button >= 0 &&
+               button < static_cast<i32>(kGamepadButtonCount) &&
+               GetInputState().gamepadButtonsPressed[static_cast<std::size_t>(jid)][static_cast<std::size_t>(button)] != 0;
+    }
+
+    bool IsGamepadButtonReleased(const i32 jid, const i32 button)
+    {
+        return jid >= 0 && jid < static_cast<i32>(kJoystickCount) && button >= 0 &&
+               button < static_cast<i32>(kGamepadButtonCount) &&
+               GetInputState().gamepadButtonsReleased[static_cast<std::size_t>(jid)][static_cast<std::size_t>(button)] != 0;
+    }
+
+    f32 GetGamepadAxis(const i32 jid, const i32 axis) noexcept
+    {
+        if (jid < 0 || jid >= static_cast<i32>(kJoystickCount) ||
+            axis < 0 || axis >= static_cast<i32>(kGamepadAxisCount))
+            return 0.f;
+        return GetInputState().gamepadAxes[static_cast<std::size_t>(jid)][static_cast<std::size_t>(axis)];
+    }
+
+    bool IsJoystickConnected(const i32 jid) noexcept
+    {
+        return jid >= 0 && jid < static_cast<i32>(kJoystickCount) &&
+               GetInputState().joystickConnected[static_cast<std::size_t>(jid)] != 0;
+    }
+
+    bool IsGamepadConnected(const i32 jid) noexcept
+    {
+        return jid >= 0 && jid < static_cast<i32>(kJoystickCount) &&
+               GetInputState().gamepadConnected[static_cast<std::size_t>(jid)] != 0;
+    }
+
+    // --- Raylib-kompatible Input-Helfer -------------------------------------
+
+    bool IsKeyPressedRepeat(const i32 key)
+    {
+        return key >= 32 && static_cast<std::size_t>(key) < kKeyCount &&
+               GetInputState().keysRepeat[static_cast<std::size_t>(key)] != 0;
+    }
+
+    bool IsKeyUp(const i32 key)
+    {
+        return !IsKeyDown(key);
+    }
+
+    i32 GetKeyPressed()
+    {
+        auto& queue = inputCache().keyPressedQueue;
+        if (queue.empty())
+            return 0;
+        const i32 key = queue.front();
+        queue.pop_front();
+        return key;
+    }
+
+    i32 GetCharPressed()
+    {
+        auto& queue = inputCache().charPressedQueue;
+        if (queue.empty())
+            return 0;
+        const i32 codepoint = queue.front();
+        queue.pop_front();
+        return codepoint;
+    }
+
+    const char* GetKeyName(const i32 key)
+    {
+        GLXwindow* const window = GetGlxWindow();
+        if (!window || key < 0)
+            return "";
+        const char* const name = glxGetKeyName(key, glxGetKeyScancode(key));
+        return name ? name : "";
+    }
+
+    void SetExitKey(const i32 key)
+    {
+        inputCache().exitKey = key;
+    }
+
+    bool IsGamepadAvailable(const i32 gamepad)
+    {
+        return gamepad >= 0 && gamepad < static_cast<i32>(kJoystickCount) &&
+               glxJoystickIsGamepad(gamepad) != 0;
+    }
+
+    const char* GetGamepadName(const i32 gamepad)
+    {
+        if (gamepad < 0 || gamepad >= static_cast<i32>(kJoystickCount))
+            return "";
+        const char* const name = glxGetJoystickName(gamepad);
+        return name ? name : "";
+    }
+
+    bool IsGamepadButtonUp(const i32 gamepad, const i32 button)
+    {
+        return !IsGamepadButtonDown(gamepad, button);
+    }
+
+    i32 GetGamepadButtonPressed()
+    {
+        return inputCache().lastGamepadButton;
+    }
+
+    i32 GetGamepadAxisCount(const i32 gamepad)
+    {
+        if (gamepad < 0 || gamepad >= static_cast<i32>(kJoystickCount))
+            return 0;
+        int count = 0;
+        glxGetJoystickAxes(gamepad, &count);
+        return count;
+    }
+
+    f32 GetGamepadAxisMovement(const i32 gamepad, const i32 axis)
+    {
+        return GetGamepadAxis(gamepad, axis);
+    }
+
+    i32 SetGamepadMappings(const char* mappings)
+    {
+        return mappings ? glxUpdateGamepadMappings(mappings) : glxGamepadDatabaseLoad(nullptr);
+    }
+
+    void SetGamepadVibration(const i32 gamepad, const f32 leftMotor,
+                             const f32 rightMotor, const f32 duration)
+    {
+        if (gamepad >= 0 && gamepad < static_cast<i32>(kJoystickCount) && duration > 0.f)
+            glxJoystickRumble(gamepad, leftMotor, rightMotor, duration * 1000.f);
+    }
+
+    bool IsMouseButtonUp(const i32 button)
+    {
+        return !IsMouseButtonDown(button);
+    }
+
+    i32 GetMouseX()
+    {
+        return GetMousePosition().x;
+    }
+
+    i32 GetMouseY()
+    {
+        return GetMousePosition().y;
+    }
+
+    void SetMousePosition(const i32 x, const i32 y)
+    {
+        if (GLXwindow* const window = GetGlxWindow())
+            glxSetCursorPos(window, static_cast<double>(x), static_cast<double>(y));
+    }
+
+    void SetMouseOffset(const i32 offsetX, const i32 offsetY)
+    {
+        InputCache& cache = inputCache();
+        cache.mouseOffset = ivec2{offsetX, offsetY};
+    }
+
+    void SetMouseScale(const f32 scaleX, const f32 scaleY)
+    {
+        InputCache& cache = inputCache();
+        cache.mouseScaleX = scaleX;
+        cache.mouseScaleY = scaleY;
+    }
+
+    f32 GetMouseWheelMove()
+    {
+        const ivec2 scroll = GetMouseScroll();
+        return std::abs(scroll.x) > std::abs(scroll.y)
+                   ? static_cast<f32>(scroll.x) : static_cast<f32>(scroll.y);
+    }
+
+    ivec2 GetMouseWheelMoveV()
+    {
+        return GetMouseScroll();
+    }
+
+    void SetMouseCursor(const i32 cursor)
+    {
+        GLXwindow* const window = GetGlxWindow();
+        if (!window || cursor < 0 || cursor > 10)
+            return;
+
+        GLXcursor* target = nullptr;
+        if (cursor > 0)
+        {
+            static constexpr std::array<int, 10> kShapes{{
+                GLX_ARROW_CURSOR, GLX_IBEAM_CURSOR, GLX_CROSSHAIR_CURSOR,
+                GLX_POINTING_HAND_CURSOR, GLX_RESIZE_EW_CURSOR, GLX_RESIZE_NS_CURSOR,
+                GLX_RESIZE_NWSE_CURSOR, GLX_RESIZE_NESW_CURSOR,
+                GLX_RESIZE_ALL_CURSOR, GLX_NOT_ALLOWED_CURSOR
+            }};
+            GLXcursor*& cached = inputCache().cursors[static_cast<std::size_t>(cursor)];
+            if (!cached)
+                cached = glxCreateStandardCursor(kShapes[static_cast<std::size_t>(cursor - 1)]);
+            target = cached;
+        }
+        glxSetCursor(window, target);
     }
 }

@@ -42,7 +42,9 @@ Das Badge zeigt den Status des letzten Laufs auf `main`; alle Läufe stehen unte
   (stb_image), `Texture`, `Framebuffer`, `Shader` (inkl. Task/Mesh-Shader
   über `GL_EXT_mesh_shader`), `Geometry`, `Noise`, `GpuTimer`,
   `Audio` (`Wave`, `Sound`, `Music`, `AudioStream`; WAV/FLAC/MP3/OGG/QOA/XM
-  über miniaudio, stb_vorbis, qoa und jar_xm).
+  über miniaudio, stb_vorbis, qoa und jar_xm), `Font`/`MeshFont`/`Font3d`
+  (Loader für das SGL-`.sglfont`-Format, SDF-/MSDF-Atlas und extrudierte
+  3D-Glyphen aus FreeType-Umrissen via earcut).
 
 ## Voraussetzungen
 
@@ -121,6 +123,14 @@ if (!result)
 glx::SetWindowTitle("libGLX");
 glx::CenterWindow();
 // Fenster, Audiogerät und glxTerminate() werden beim Programmende automatisch abgeräumt.
+
+while (!glx::WindowShouldClose())
+{
+    glx::BeginFrame();  // genau ein Event-Poll pro Frame
+    if (glx::IsKeyPressed(GLX_KEY_ESCAPE))
+        break;
+    // Zeichnen ...
+}
 ```
 
 ## Beispiele
@@ -130,6 +140,29 @@ zeigt Rohzustand und Mapping und steuert zwei Kreise mit den rechten Sticks
 (blau = Gamepad 1, rot = Gamepad 2). `R` löst Rumble auf allen
 Force-Feedback-Geräten aus, `Esc` schließt das Fenster. Die weiteren Beispiele
 (gears, wave, particles, triangle-opengl, …) stammen aus GLFW.
+
+`examples/mesh-shader` zeigt `GL_EXT_mesh_shader` mit libGLX: ein Task-Shader
+cullt 1024 Cluster gegen den View-Frustum, ein Mesh-Shader erzeugt die Blob-
+Geometrie ohne Vertexbuffer, ein Fragment-Shader schattet sie. `C` wechselt auf
+den klassischen Instancing-Pfad zum Bildvergleich, `X` schaltet Culling,
+`F` pausiert die Animation, `R` setzt die Kamera zurück; Mausdrag orbitet,
+das Rad zoomt. `--shot FILE` schreibt ein reproduzierbares PPM-Bild,
+`--link-only` prüft nur das Linken aller Shader, `--dump-shaders D` expandiert
+die GLSL-Includes. Fenster, Context, Input und Shader-Kompilierung laufen über
+libGLX; nur die Kameramathik nutzt GLM.
+
+`examples/font-text` lädt `CloisterBlack.sglfont` über `glx::Font`, erzeugt
+aus der Glyphentabelle und dem Kerning texturierte Quads und rendert den
+SDF-Atlas mit einem Shader. Hoch/Runter oder das Mausrad ändern die Schriftgröße,
+`Esc` beendet das Programm; `--shot FILE` schreibt ein PPM, `--text STRING`
+rendert einen eigenen Text ( `\n` für Zeilenumbrüche). Glyphen mit invertiertem
+SDF im Atlas werden automatisch erkannt und korrigiert.
+
+`examples/meshfont-3d` portiert das SGL-3D-Schriftbeispiel: `glx::Font3d`
+erzeugt aus TTF-Umrissen (oder einem gebackenen `.sglfont`) extrudierte
+Glyphennetze, die mit Blinn-Phong plus Rim-Light über einem Bodengitter mit
+weichem Schatten gerendert werden. `F` schaltet Drahtgitter, `Esc` beendet,
+`--frame FILE` schreibt ein PNG; `--font FILE` wählt eine andere Schrift.
 
 ## Tests
 
