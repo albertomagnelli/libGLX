@@ -98,8 +98,9 @@ Standardmäßig öffnet das Beispiel zusätzlich ein OpenGL-4.6-Fenster:
 Der **blaue Kreis** wird vom rechten Stick von Gamepad 1 (Joystick-ID 0)
 gesteuert, der **rote Kreis** vom rechten Stick von Gamepad 2 (ID 1).
 Die Sticks bewegen die Kreise mit bis zu 320 px/s; ein Totbereich von
-0,15 verhindert Drift. Ohne Fenster/Context fällt das Programm automatisch
-auf Textausgabe zurück.
+0,15 verhindert Drift. **R** löst Rumble auf allen Force-Feedback-Geräten
+aus, **Esc** beendet das Fenster. Ohne Fenster/Context fällt das Programm
+automatisch auf Textausgabe zurück.
 
 ```sh
 ./build/examples/joystick-info               # Fenster bis Esc/Schließen

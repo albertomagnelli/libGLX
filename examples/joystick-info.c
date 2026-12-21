@@ -87,7 +87,8 @@ static void usage(void)
     printf("\n");
     printf("Blue circle: right stick of gamepad 1 (joystick 0).\n");
     printf("Red circle:  right stick of gamepad 2 (joystick 1).\n");
-    printf("Esc closes the window. Hotplug events are printed while polling.\n");
+    printf("Esc closes the window, R rumbles every force feedback device.\n");
+    printf("Hotplug events are printed while polling.\n");
 }
 
 static const char* hatName(unsigned char hat)
@@ -113,13 +114,20 @@ static void joystickCallback(int jid, int event)
            event == GLX_CONNECTED ? "connected" : "disconnected");
 }
 
+static void rumbleAll(void);
+
 static void keyCallback(GLXwindow* window, int key, int scancode,
                         int action, int mods)
 {
     (void) scancode;
     (void) mods;
-    if (key == GLX_KEY_ESCAPE && action == GLX_PRESS)
+    if (action != GLX_PRESS)
+        return;
+
+    if (key == GLX_KEY_ESCAPE)
         glxSetWindowShouldClose(window, GLX_TRUE);
+    else if (key == GLX_KEY_R)
+        rumbleAll();
 }
 
 static void printJoystick(int jid)
@@ -510,7 +518,8 @@ int main(int argc, char** argv)
     red.x = renderer.width * 0.65f;
     red.y = renderer.height * 0.5f;
 
-    printf("Blue: gamepad 1 (right stick), red: gamepad 2 (right stick), Esc: quit\n");
+    printf("Blue: gamepad 1 (right stick), red: gamepad 2 (right stick), "
+           "Esc: quit, R: rumble all\n");
     lastTime = glxGetTime();
 
     for (int frame = 0;  ;  frame++)
