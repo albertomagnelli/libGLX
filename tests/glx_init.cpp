@@ -63,7 +63,9 @@ int main()
     CHECK(!monitorName.empty());
     CHECK(glx::GetMonitorWidth(currentMonitor) > 0);
     CHECK(glx::GetMonitorHeight(currentMonitor) > 0);
-    CHECK(glx::GetMonitorRefreshRate(currentMonitor) > 0);
+    // Xvfb liefert überhaupt keine Refresh-Rate (0); ein negatives oder
+    // fehlendes Ergebnis ist der definierte Neutralfall.
+    CHECK(glx::GetMonitorRefreshRate(currentMonitor) >= 0);
 
     // Reine Abfragen: definierte Neutralwerte, keine WM-abhängigen Annahmen.
     (void) glx::WindowShouldClose();

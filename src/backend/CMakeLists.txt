@@ -21,6 +21,15 @@ target_include_directories(glx PRIVATE "${GLX_BINARY_DIR}/src/generated"
                                       "${GLX_SOURCE_DIR}/src/backend/stb")
 set_target_properties(glx PROPERTIES CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON)
 
+# Der Target wird für Shared Builds mit -fvisibility=hidden kompiliert. Die
+# C++-API muss jedoch aus der .so nutzbar sein.
+if (UNIX AND GLX_BUILD_SHARED_LIBRARY)
+    set_source_files_properties(../Glx.cpp ../Logger.cpp ../Color.cpp
+                                ../Framebuffer.cpp ../Geometry.cpp ../GpuTimer.cpp
+                                ../Image.cpp ../Noise.cpp ../Shader.cpp ../Texture.cpp
+                                PROPERTIES COMPILE_OPTIONS "-fvisibility=default")
+endif()
+
 # glad 4.6 Core: generierter Loader liegt unter include/glad und wird direkt
 # in die Bibliothek compiliert. Ohne GLX_BUILD_GLAD bleibt der Loader weg.
 if (GLX_BUILD_GLAD)
