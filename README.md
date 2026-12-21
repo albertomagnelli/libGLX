@@ -1,11 +1,23 @@
 # libGLX
 
-[![CI](https://github.com/albertomagnelli/libGLX/actions/workflows/ci.yml/badge.svg)](https://github.com/albertomagnelli/libGLX/actions/workflows/ci.yml)
+[![CI (main)](https://github.com/albertomagnelli/libGLX/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/albertomagnelli/libGLX/actions/workflows/ci.yml?query=branch%3Amain)
 
 libGLX ist ein Fork von **GLFW 3.6** unter dem API-Präfix `glx`/`GLX`. Die
 Bibliothek stellt Fenster, Contexts, Eingaben und einen OpenGL-4.6-Loader
 bereit und ergänzt den upstream-APIumfang um Force Feedback, eine
 SDL-kompatible Gamepad-Datenbank und eine C++-Wrapper-Schicht.
+
+## CI-Status
+
+[![CI (main)](https://github.com/albertomagnelli/libGLX/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/albertomagnelli/libGLX/actions/workflows/ci.yml?query=branch%3Amain)
+
+| Job | Konfiguration |
+| --- | --- |
+| `Linux / GCC / Debug (static)` | GCC, `-Werror`, X11 + Wayland, Tests und Beispiele, `xvfb-run ctest` |
+| `Linux / Clang / Release (shared)` | Clang, `BUILD_SHARED_LIBS=ON`, Tests, `xvfb-run ctest` |
+
+Das Badge zeigt den Status des letzten Laufs auf `main`; alle Läufe stehen unter
+[Actions](https://github.com/albertomagnelli/libGLX/actions/workflows/ci.yml).
 
 ## Features
 
