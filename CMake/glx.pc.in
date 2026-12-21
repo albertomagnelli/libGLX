@@ -1,0 +1,13 @@
+prefix=@CMAKE_INSTALL_PREFIX@
+exec_prefix=${prefix}
+includedir=@CMAKE_INSTALL_FULL_INCLUDEDIR@
+libdir=@CMAKE_INSTALL_FULL_LIBDIR@
+
+Name: GLX
+Description: A multi-platform library for OpenGL, window and input
+Version: @GLX_VERSION@
+URL: https://www.glx.org/
+Requires.private: @GLX_PKG_CONFIG_REQUIRES_PRIVATE@
+Libs: -L${libdir} -l@GLX_LIB_NAME@@GLX_LIB_NAME_SUFFIX@
+Libs.private: @GLX_PKG_CONFIG_LIBS_PRIVATE@
+Cflags: -I${includedir}

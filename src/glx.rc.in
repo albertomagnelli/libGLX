@@ -1,0 +1,30 @@
+
+#include <winver.h>
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION @GLX_VERSION_MAJOR@,@GLX_VERSION_MINOR@,@GLX_VERSION_PATCH@,0
+PRODUCTVERSION @GLX_VERSION_MAJOR@,@GLX_VERSION_MINOR@,@GLX_VERSION_PATCH@,0
+FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
+FILEFLAGS 0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_DLL
+FILESUBTYPE 0
+{
+    BLOCK "StringFileInfo"
+    {
+        BLOCK "040904B0"
+        {
+            VALUE "CompanyName", "GLX"
+            VALUE "FileDescription", "GLX @GLX_VERSION@ DLL"
+            VALUE "FileVersion", "@GLX_VERSION@"
+            VALUE "OriginalFilename", "glx.dll"
+            VALUE "ProductName", "GLX"
+            VALUE "ProductVersion", "@GLX_VERSION@"
+        }
+    }
+    BLOCK "VarFileInfo"
+    {
+        VALUE "Translation", 0x409, 1200
+    }
+}
+

@@ -1,0 +1,9 @@
+#pragma once
+//
+// Zur Build-Zeit aus data/gamecontrollerdb.txt erzeugt. Nicht von Hand editieren.
+//
+namespace GLX::detail
+{
+    inline constexpr const char* kEmbeddedGamepadDatabase =
+            R"GLX_GAMEPAD_DB(@GLX_GAMEPAD_DB_CONTENT@)GLX_GAMEPAD_DB";
+}

@@ -1,0 +1,73 @@
+//========================================================================
+// UTF-8 window title test
+// Copyright (c) Camilla Löwy <elmindreda@glx.org>
+//
+// This software is provided 'as-is', without any express or implied
+// warranty. In no event will the authors be held liable for any damages
+// arising from the use of this software.
+//
+// Permission is granted to anyone to use this software for any purpose,
+// including commercial applications, and to alter it and redistribute it
+// freely, subject to the following restrictions:
+//
+// 1. The origin of this software must not be misrepresented; you must not
+//    claim that you wrote the original software. If you use this software
+//    in a product, an acknowledgment in the product documentation would
+//    be appreciated but is not required.
+//
+// 2. Altered source versions must be plainly marked as such, and must not
+//    be misrepresented as being the original software.
+//
+// 3. This notice may not be removed or altered from any source
+//    distribution.
+//
+//========================================================================
+//
+// This test sets a UTF-8 window title
+//
+//========================================================================
+
+#define GLAD_GL_IMPLEMENTATION
+#include <glad/gl.h>
+#define GLX_INCLUDE_NONE
+#include <GLX/glx.h>
+
+#include <stdio.h>
+#include <stdlib.h>
+
+static void error_callback(int error, const char* description)
+{
+    fprintf(stderr, "Error: %s\n", description);
+}
+
+int main(void)
+{
+    GLXwindow* window;
+
+    glxSetErrorCallback(error_callback);
+
+    if (!glxInit())
+        exit(EXIT_FAILURE);
+
+    window = glxCreateWindow(400, 400, "English 日本語 русский язык 官話", NULL, NULL);
+    if (!window)
+    {
+        glxTerminate();
+        exit(EXIT_FAILURE);
+    }
+
+    glxMakeContextCurrent(window);
+    gladLoadGL(glxGetProcAddress);
+    glxSwapInterval(1);
+
+    while (!glxWindowShouldClose(window))
+    {
+        glClear(GL_COLOR_BUFFER_BIT);
+        glxSwapBuffers(window);
+        glxWaitEvents();
+    }
+
+    glxTerminate();
+    exit(EXIT_SUCCESS);
+}
+
