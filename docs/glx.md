@@ -39,13 +39,20 @@ Callback über `Logger.hpp`, ruft `glxInit()`, ermittelt die höchste verfügbar
 OpenGL-Core-Version (4.6 abwärts bis 3.3), erzeugt ein Fenster mit Current
 Context, lädt glad und aktiviert in Debug-Builds (`NDEBUG` nicht definiert)
 den OpenGL-Debug-Callback. Misserfolge kommen als `std::unexpected` mit
-Ursache zurück; `GetGlxWindow()` liefert das Fenster. Fenster und
+Ursache zurück; `GetGlxWindow()` liefert das Fenster. Fenster, Audiogerät und
 `glxTerminate()` werden von einer globalen RAII-Struktur beim Programmende
 automatisch abgeräumt – explizite Aufrufe sind nicht nötig. Der `atexit`-
 Handler wird erst am Ende von `InitGLX()` registriert, damit die von
 Wayland/EGL während der Fenstererzeugung registrierten Exit-Handler nicht
 zuerst den EGLDisplay ungültig machen.
-`tests/glx_init.cpp` prüft den Erfolgspfad.
+`tests/glx_init` prüft den Erfolgspfad. `InitGLX(const GlxInitHints& hints =
+GlxInitHints{})` nimmt dabei Fenster- und Context-Hints entgegen: Größe, Titel,
+Sichtbarkeit, Fensterattribute (resizable/decorated/focused/…), Position,
+Framebuffer-Bits und Samples sowie Client-API, Context-API, Version, Profil
+(Core/Kompatibel), Forward-Compatibility, Debug, Robustness, Release-Behavior
+und No-Error. Ohne Argument gelten die Defaults; `majorVersion = 0` bedeutet
+„höchste verfügbare Version ermitteln“. `tests/glx_init_hints` prüft einen
+320×240-Fensteraufruf mit Titel und 4 Samples.
 
 Zusätzlich stellt `Glx.hpp` Window-/Monitor-Wrapper im raylib-Stil bereit:
 `WindowShouldClose`, `IsWindowReady/Fullscreen/Hidden/Minimized/Maximized/
@@ -67,6 +74,14 @@ wird über `Shader::dispatchMeshTasks(numGroupsX, numGroupsY = 1, numGroupsZ = 1
 `dispatchMeshTasksIndirect(offset)` gestartet; `IsMeshShaderSupported()` und
 `hasMeshStages()` prüfen die Voraussetzungen. Ohne Treiberunterstützung sind
 die Dispatch-Aufrufe definierte No-ops mit einer Warnung.
+
+`GLX/Audio.hpp` stellt `glx::Wave`, `glx::Sound`, `glx::Music` und
+`glx::AudioStream` sowie die raylib-artigen Freifunktionen (`LoadWave`,
+`PlaySound`, `LoadMusicStream`, `UpdateAudioStream`, …) bereit. miniaudio,
+stb_vorbis, qoa und jar_xm liegen unter `src/backend/audio` und werden in der
+Bibliothek kompiliert. Ohne Ausgabegerät bleibt die Wiedergabe stumm, das
+Dekodieren funktioniert weiter; `glx_init.cpp` prüft die PCM-Pfade
+(`setSamples`, `WaveCopy`, `WaveCrop`, `WaveFormat`) ohne Audiogerät.
 
 ## Force Feedback
 

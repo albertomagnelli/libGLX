@@ -89,6 +89,7 @@ tests/events
 tests/gamma
 tests/glxinfo
 tests/glx_init
+tests/glx_init_hints
 tests/icon
 tests/iconify
 tests/glx_features

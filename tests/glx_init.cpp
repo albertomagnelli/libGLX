@@ -6,8 +6,10 @@
 #include <GLX/Color.hpp>
 #include <GLX/Image.hpp>
 #include <GLX/Shader.hpp>
+#include <GLX/Audio.hpp>
 #include <glad/gl.h>
 
+#include <cmath>
 #include <cstdio>
 #include <filesystem>
 #include <string>
@@ -174,6 +176,24 @@ void main()
             ++failures;
         }
     }
+
+    // Audio: dekodierungsfreie Pfade der portierten Klassen.
+    std::printf("Audio device bereit: %d\n", glx::IsAudioDeviceReady());
+    glx::Wave wave;
+    const std::vector<f32> samples(2000, 0.25f);
+    CHECK(wave.setSamples(samples, 48000, 2));
+    CHECK(glx::IsWaveValid(wave));
+    CHECK(wave.getFrameCount() == 1000);
+    CHECK(wave.getSampleCount() == 2000);
+    CHECK(wave.getSampleRate() == 48000);
+    CHECK(wave.getChannels() == 2);
+    CHECK(std::abs(wave.getDuration() - 1000.f / 48000.f) < 1e-4f);
+    const glx::Wave copy = glx::WaveCopy(wave);
+    CHECK(copy.isValid());
+    CHECK(glx::WaveCrop(wave, 0, 99));
+    CHECK(wave.getFrameCount() == 100);
+    CHECK(glx::WaveFormat(wave, 24000, 32, 1));
+    CHECK(wave.getSampleRate() == 24000 && wave.getChannels() == 1);
 
     std::printf("Ergebnis: %d Fehler\n", failures);
     // Kein glxDestroyWindow / glxTerminate: die globale Struktur räumt beim

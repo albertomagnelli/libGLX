@@ -16,9 +16,17 @@ target_sources(glx PRIVATE gamepad_database.cpp gamepad_db.h
                            ../Glx.cpp ../Logger.cpp
                            ../Color.cpp ../Framebuffer.cpp ../Geometry.cpp
                            ../GpuTimer.cpp ../Image.cpp ../Noise.cpp
-                           ../Shader.cpp ../Texture.cpp)
+                           ../Shader.cpp ../Texture.cpp
+                           ../Audio.cpp ../AudioCodecs.cpp
+                           audio/miniaudio.c audio/qoa_impl.c
+                           audio/jar_xm_impl.c audio/stb_vorbis.c)
 target_include_directories(glx PRIVATE "${GLX_BINARY_DIR}/src/generated"
-                                      "${GLX_SOURCE_DIR}/src/backend/stb")
+                                      "${GLX_SOURCE_DIR}/src/backend/stb"
+                                      "${GLX_SOURCE_DIR}/src/backend/audio")
+# Third-Party-C-Implementierungen nicht mit den Projekt-Warnungen überziehen.
+set_source_files_properties(audio/miniaudio.c audio/qoa_impl.c
+                            audio/jar_xm_impl.c audio/stb_vorbis.c
+                            PROPERTIES COMPILE_OPTIONS "-w")
 set_target_properties(glx PROPERTIES CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON)
 
 # Der Target wird für Shared Builds mit -fvisibility=hidden kompiliert. Die
@@ -27,6 +35,7 @@ if (UNIX AND GLX_BUILD_SHARED_LIBRARY)
     set_source_files_properties(../Glx.cpp ../Logger.cpp ../Color.cpp
                                 ../Framebuffer.cpp ../Geometry.cpp ../GpuTimer.cpp
                                 ../Image.cpp ../Noise.cpp ../Shader.cpp ../Texture.cpp
+                                ../Audio.cpp ../AudioCodecs.cpp
                                 PROPERTIES COMPILE_OPTIONS "-fvisibility=default")
 endif()
 

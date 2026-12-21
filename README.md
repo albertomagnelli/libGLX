@@ -40,7 +40,9 @@ Das Badge zeigt den Status des letzten Laufs auf `main`; alle Läufe stehen unte
   Helfer und ein `Logger.hpp` mit Sinks, Level und Quellort.
 - **Zusätzliche Klassen** in `namespace glx`: `Color`, `Image`/`ImageIO`
   (stb_image), `Texture`, `Framebuffer`, `Shader` (inkl. Task/Mesh-Shader
-  über `GL_EXT_mesh_shader`), `Geometry`, `Noise`, `GpuTimer`.
+  über `GL_EXT_mesh_shader`), `Geometry`, `Noise`, `GpuTimer`,
+  `Audio` (`Wave`, `Sound`, `Music`, `AudioStream`; WAV/FLAC/MP3/OGG/QOA/XM
+  über miniaudio, stb_vorbis, qoa und jar_xm).
 
 ## Voraussetzungen
 
@@ -106,13 +108,19 @@ while (!glxWindowShouldClose(window))
 #include <GLX/Glx.hpp>
 #include <glad/gl.h>
 
-auto result = glx::InitGLX();
+// Ohne Argument gelten die Defaults (800x600, "GLX", Core, 4.6 auto-detect, ...).
+glx::GlxInitHints hints;
+hints.width = 1280;
+hints.height = 720;
+hints.title = "libGLX";
+hints.samples = 4;
+auto result = glx::InitGLX(hints);
 if (!result)
     return 1;
 
 glx::SetWindowTitle("libGLX");
 glx::CenterWindow();
-// Fenster und glxTerminate() werden beim Programmende automatisch abgeräumt.
+// Fenster, Audiogerät und glxTerminate() werden beim Programmende automatisch abgeräumt.
 ```
 
 ## Beispiele

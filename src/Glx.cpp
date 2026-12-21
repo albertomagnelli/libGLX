@@ -4,13 +4,16 @@
 //
 #include "GLX/Glx.hpp"
 #include "GLX/Logger.hpp"
+#include <GLX/Audio.hpp>
 #define GLX_INCLUDE_NONE
 #include "GLX/backend/glx.h"
 #include <glad/gl.h>
 
 #include <algorithm>
 #include <array>
+#include <cstdio>
 #include <cstdlib>
+#include <span>
 #include <string>
 #include <utility>
 
@@ -149,6 +152,7 @@ namespace glx
 
         void shutdown(GlxRuntime& state, const bool log)
         {
+            CloseAudioDevice();
             if (state.window)
             {
                 glxDestroyWindow(state.window);
@@ -160,7 +164,7 @@ namespace glx
                 state.initialized = false;
             }
             if (log)
-                LOG_INFO("glx", "GLX-Runtime: Fenster zerstört und glxTerminate() aufgerufen");
+                LOG_INFO("glx", "GLX-Runtime: Audio geschlossen, Fenster zerstört und glxTerminate() aufgerufen");
         }
 
         void cleanupAtExit()
@@ -199,25 +203,87 @@ namespace glx
         }
 #endif
 
-        // Höchste angebotene Core-Version ermitteln. Jeder Probe bekommt
-        // frische Hints: GLX-Hints bleiben über CreateWindow hinweg sticky.
-        std::expected<GlVersion, std::string> detectVersion()
+        // Alle Fenster-/Framebuffer-/Context-Hints auf einmal setzen. GLX-Hints
+        // bleiben sticky, deshalb vor JEDEM CreateWindow aufrufen.
+        void applyHints(const GlxInitHints& hints, const bool visible,
+                        const int major, const int minor, const bool debug)
         {
-            constexpr std::array<GlVersion, 8> candidates{{
+            glxDefaultWindowHints();
+
+            glxWindowHint(GLX_RESIZABLE, hints.resizable);
+            glxWindowHint(GLX_VISIBLE, visible);
+            glxWindowHint(GLX_DECORATED, hints.decorated);
+            glxWindowHint(GLX_FOCUSED, hints.focused);
+            glxWindowHint(GLX_AUTO_ICONIFY, hints.autoIconify);
+            glxWindowHint(GLX_CENTER_CURSOR, hints.centerCursor);
+            glxWindowHint(GLX_FLOATING, hints.floating);
+            glxWindowHint(GLX_MAXIMIZED, hints.maximized);
+            glxWindowHint(GLX_MOUSE_PASSTHROUGH, hints.mousePassthrough);
+            glxWindowHint(GLX_TRANSPARENT_FRAMEBUFFER, hints.transparentFramebuffer);
+            glxWindowHint(GLX_SCALE_TO_MONITOR, hints.scaleToMonitor);
+            if (hints.setPosition)
+            {
+                glxWindowHint(GLX_POSITION_X, hints.x);
+                glxWindowHint(GLX_POSITION_Y, hints.y);
+            }
+            else
+            {
+                glxWindowHint(GLX_POSITION_X, GLX_ANY_POSITION);
+                glxWindowHint(GLX_POSITION_Y, GLX_ANY_POSITION);
+            }
+
+            glxWindowHint(GLX_RED_BITS, hints.redBits);
+            glxWindowHint(GLX_GREEN_BITS, hints.greenBits);
+            glxWindowHint(GLX_BLUE_BITS, hints.blueBits);
+            glxWindowHint(GLX_ALPHA_BITS, hints.alphaBits);
+            glxWindowHint(GLX_DEPTH_BITS, hints.depthBits);
+            glxWindowHint(GLX_STENCIL_BITS, hints.stencilBits);
+            glxWindowHint(GLX_ACCUM_RED_BITS, hints.accumRedBits);
+            glxWindowHint(GLX_ACCUM_GREEN_BITS, hints.accumGreenBits);
+            glxWindowHint(GLX_ACCUM_BLUE_BITS, hints.accumBlueBits);
+            glxWindowHint(GLX_ACCUM_ALPHA_BITS, hints.accumAlphaBits);
+            glxWindowHint(GLX_AUX_BUFFERS, hints.auxBuffers);
+            glxWindowHint(GLX_SAMPLES, hints.samples);
+            glxWindowHint(GLX_DOUBLEBUFFER, hints.doubleBuffer);
+            glxWindowHint(GLX_STEREO, hints.stereo);
+
+            glxWindowHint(GLX_CLIENT_API, hints.clientApi == GlxClientApi::OpenGLES
+                                              ? GLX_OPENGL_ES_API : GLX_OPENGL_API);
+            glxWindowHint(GLX_CONTEXT_CREATION_API, hints.contextApi == GlxContextApi::EGL
+                                                        ? GLX_EGL_CONTEXT_API : GLX_NATIVE_CONTEXT_API);
+            glxWindowHint(GLX_CONTEXT_VERSION_MAJOR, major);
+            glxWindowHint(GLX_CONTEXT_VERSION_MINOR, minor);
+            glxWindowHint(GLX_OPENGL_PROFILE, hints.profile == GlxProfile::Compatibility
+                                                  ? GLX_OPENGL_COMPAT_PROFILE : GLX_OPENGL_CORE_PROFILE);
+            glxWindowHint(GLX_OPENGL_FORWARD_COMPAT, hints.forwardCompatible);
+            glxWindowHint(GLX_OPENGL_DEBUG_CONTEXT, debug);
+            glxWindowHint(GLX_CONTEXT_ROBUSTNESS, hints.robustness < 0
+                                                      ? GLX_NO_ROBUSTNESS : hints.robustness);
+            glxWindowHint(GLX_CONTEXT_RELEASE_BEHAVIOR, hints.releaseBehavior < 0
+                                                            ? GLX_ANY_RELEASE_BEHAVIOR
+                                                            : hints.releaseBehavior);
+            glxWindowHint(GLX_CONTEXT_NO_ERROR, hints.noError);
+        }
+
+        // Höchste angebotene Version ermitteln. Ohne explizite Version in den
+        // Hints wird von oben nach unten probiert.
+        std::expected<GlVersion, std::string> detectVersion(const GlxInitHints& hints)
+        {
+            constexpr std::array<GlVersion, 8> coreCandidates{{
                 {4, 6}, {4, 5}, {4, 4}, {4, 3}, {4, 2}, {4, 1}, {4, 0}, {3, 3}
             }};
+            constexpr std::array<GlVersion, 12> compatCandidates{{
+                {4, 6}, {4, 5}, {4, 4}, {4, 3}, {4, 2}, {4, 1}, {4, 0},
+                {3, 3}, {3, 2}, {3, 1}, {3, 0}, {2, 1}
+            }};
+            const std::span<const GlVersion> candidates =
+                hints.profile == GlxProfile::Compatibility
+                    ? std::span<const GlVersion>(compatCandidates)
+                    : std::span<const GlVersion>(coreCandidates);
 
             for (const GlVersion candidate : candidates)
             {
-                glxDefaultWindowHints();
-                glxWindowHint(GLX_VISIBLE, GLX_FALSE);
-                glxWindowHint(GLX_SAMPLES, 0);
-                glxWindowHint(GLX_CONTEXT_VERSION_MAJOR, candidate.major);
-                glxWindowHint(GLX_CONTEXT_VERSION_MINOR, candidate.minor);
-                glxWindowHint(GLX_OPENGL_PROFILE, GLX_OPENGL_CORE_PROFILE);
-#ifndef NDEBUG
-                glxWindowHint(GLX_OPENGL_DEBUG_CONTEXT, GLX_FALSE);
-#endif
+                applyHints(hints, false, candidate.major, candidate.minor, false);
 
                 GLXwindow* const probe = glxCreateWindow(16, 16, "GLX probe", nullptr, nullptr);
                 if (!probe)
@@ -229,13 +295,18 @@ namespace glx
                 {
                     glxMakeContextCurrent(nullptr);
                     glxDestroyWindow(probe);
-                    return std::unexpected("glad konnte den OpenGL-4.6-Loader nicht binden");
+                    return std::unexpected("glad konnte den OpenGL-Loader nicht binden");
                 }
 
                 GLint major = 0;
                 GLint minor = 0;
-                glGetIntegerv(GL_MAJOR_VERSION, &major);
-                glGetIntegerv(GL_MINOR_VERSION, &minor);
+                const char* const versionText =
+                    reinterpret_cast<const char*>(glGetString(GL_VERSION));
+                if (!versionText || std::sscanf(versionText, "%d.%d", &major, &minor) != 2)
+                {
+                    glGetIntegerv(GL_MAJOR_VERSION, &major);
+                    glGetIntegerv(GL_MINOR_VERSION, &minor);
+                }
                 glxMakeContextCurrent(nullptr);
                 glxDestroyWindow(probe);
 
@@ -247,27 +318,19 @@ namespace glx
                 }
             }
 
-            return std::unexpected("Kein OpenGL-Core-Context ab Version 3.3 verfügbar");
+            return std::unexpected("Kein passender OpenGL-Context verfügbar");
         }
 
-        GLXwindow* createWindow(const GlVersion version, const bool debugContext)
+        GLXwindow* createWindow(const GlxInitHints& hints, const GlVersion version,
+                                const bool debug)
         {
-            glxDefaultWindowHints();
-            glxWindowHint(GLX_VISIBLE, GLX_TRUE);
-            glxWindowHint(GLX_SAMPLES, 0);
-            glxWindowHint(GLX_CONTEXT_VERSION_MAJOR, version.major);
-            glxWindowHint(GLX_CONTEXT_VERSION_MINOR, version.minor);
-            glxWindowHint(GLX_OPENGL_PROFILE, GLX_OPENGL_CORE_PROFILE);
-#ifndef NDEBUG
-            glxWindowHint(GLX_OPENGL_DEBUG_CONTEXT, debugContext ? GLX_TRUE : GLX_FALSE);
-#else
-            (void) debugContext;
-#endif
-            return glxCreateWindow(800, 600, "GLX", nullptr, nullptr);
+            applyHints(hints, hints.visible, version.major, version.minor, debug);
+            return glxCreateWindow(hints.width, hints.height, hints.title.c_str(),
+                                   nullptr, nullptr);
         }
     }
 
-    std::expected<bool, std::string> InitGLX()
+    std::expected<bool, std::string> InitGLX(const GlxInitHints& hints)
     {
         if (runtimePtr() && runtimePtr()->window)
         {
@@ -280,12 +343,18 @@ namespace glx
         if (!glxInit())
             return std::unexpected("glxInit() fehlgeschlagen");
 
+        InitAudioDevice();
+
         if (!runtimePtr())
             runtimePtr() = new GlxRuntime;
         auto& state = *runtimePtr();
         state.initialized = true;
 
-        auto version = detectVersion();
+        std::expected<GlVersion, std::string> version;
+        if (hints.majorVersion > 0)
+            version = GlVersion{hints.majorVersion, hints.minorVersion};
+        else
+            version = detectVersion(hints);
         if (!version)
         {
             auto message = std::move(version.error());
@@ -293,12 +362,12 @@ namespace glx
             return std::unexpected(std::move(message));
         }
 
-        GLXwindow* window = createWindow(*version, true);
+        GLXwindow* window = createWindow(hints, *version, hints.debugContext);
 #ifndef NDEBUG
-        if (!window)
+        if (!window && hints.debugContext)
         {
             LOG_WARN("glx", "Debug-Context nicht verfügbar, erneut ohne Debug-Flag");
-            window = createWindow(*version, false);
+            window = createWindow(hints, *version, false);
         }
 #endif
         if (!window)

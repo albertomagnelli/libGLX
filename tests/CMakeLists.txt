@@ -34,9 +34,14 @@ add_executable(glx_init glx_init.cpp)
 target_include_directories(glx_init BEFORE PRIVATE "${GLX_SOURCE_DIR}/include")
 set_target_properties(glx_init PROPERTIES CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON
                                         FOLDER "GLX/Tests")
+add_executable(glx_init_hints glx_init_hints.cpp)
+target_include_directories(glx_init_hints BEFORE PRIVATE "${GLX_SOURCE_DIR}/include")
+set_target_properties(glx_init_hints PROPERTIES CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON
+                                              FOLDER "GLX/Tests")
 enable_testing()
 add_test(NAME glx_features COMMAND glx_features)
 add_test(NAME glx_init COMMAND glx_init)
+add_test(NAME glx_init_hints COMMAND glx_init_hints)
 
 add_executable(empty WIN32 MACOSX_BUNDLE empty.c ${TINYCTHREAD} ${GLAD_GL})
 add_executable(gamma WIN32 MACOSX_BUNDLE gamma.c ${GLAD_GL})

@@ -12,12 +12,73 @@ struct GLXwindow;
 
 namespace glx
 {
+    enum class GlxClientApi { OpenGL, OpenGLES };
+    enum class GlxContextApi { Native, EGL };
+    enum class GlxProfile { Core, Compatibility };
+
+    // Fenster-/Context-Hints für InitGLX. -1 bedeutet GLX_DONT_CARE,
+    // majorVersion/minorVersion = 0 automatisch ermitteln.
+    struct GlxInitHints
+    {
+        // Fenster
+        i32 width{800};
+        i32 height{600};
+        std::string title{"GLX"};
+        bool visible{true};
+        bool resizable{true};
+        bool decorated{true};
+        bool focused{true};
+        bool autoIconify{true};
+        bool centerCursor{true};
+        bool floating{false};
+        bool maximized{false};
+        bool mousePassthrough{false};
+        bool transparentFramebuffer{false};
+        bool scaleToMonitor{false};
+        bool setPosition{false};
+        i32 x{0};
+        i32 y{0};
+
+        // Framebuffer
+        i32 redBits{8};
+        i32 greenBits{8};
+        i32 blueBits{8};
+        i32 alphaBits{8};
+        i32 depthBits{24};
+        i32 stencilBits{8};
+        i32 accumRedBits{-1};
+        i32 accumGreenBits{-1};
+        i32 accumBlueBits{-1};
+        i32 accumAlphaBits{-1};
+        i32 auxBuffers{-1};
+        i32 samples{0};
+        bool doubleBuffer{true};
+        bool stereo{false};
+
+        // Kontext
+        GlxClientApi clientApi{GlxClientApi::OpenGL};
+        GlxContextApi contextApi{GlxContextApi::Native};
+        i32 majorVersion{0};
+        i32 minorVersion{0};
+        GlxProfile profile{GlxProfile::Core};
+        bool forwardCompatible{false};
+#ifndef NDEBUG
+        bool debugContext{true};
+#else
+        bool debugContext{false};
+#endif
+        // -1 bedeutet "Standard" (GLFW akzeptiert hier kein DONT_CARE).
+        i32 robustness{-1};
+        i32 releaseBehavior{-1};
+        bool noError{false};
+    };
     // Initialisiert Fehler-Callback, GLX, die höchste verfügbare OpenGL-Version,
     // ein Fenster mit Current Context, glad und (in Debug-Builds) den
     // OpenGL-Debug-Callback. Bei Fehlern wird die Ursache zurückgegeben.
     // Das Fenster wird in einer globalen RAII-Struktur gehalten und beim
     // Programmende zusammen mit glxTerminate() automatisch abgeräumt.
-    [[nodiscard]] std::expected<bool, std::string> InitGLX();
+    [[nodiscard]] std::expected<bool, std::string> InitGLX(
+        const GlxInitHints& hints = GlxInitHints{});
 
     // Das von InitGLX erzeugte Fenster, oder nullptr vor/nach der Initialisierung.
     [[nodiscard]] GLXwindow* GetGlxWindow() noexcept;
