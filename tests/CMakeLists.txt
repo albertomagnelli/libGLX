@@ -41,7 +41,8 @@ set_target_properties(glx_init_hints PROPERTIES CXX_STANDARD 23 CXX_STANDARD_REQ
 add_executable(glx_font glx_font.cpp)
 target_include_directories(glx_font BEFORE PRIVATE "${GLX_SOURCE_DIR}/include")
 target_compile_definitions(glx_font PRIVATE
-                           GLX_FONT_TEST_PATH="${GLX_SOURCE_DIR}/examples/CloisterBlack.sglfont")
+                           GLX_FONT_TEST_PATH="${GLX_SOURCE_DIR}/examples/CloisterBlack.sglfont"
+                           GLX_BMFONT_TEST_PATH="${GLX_SOURCE_DIR}/examples/resources/zunft_und_krone_bmfont.fnt")
 set_target_properties(glx_font PROPERTIES CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON
                                          FOLDER "GLX/Tests")
 enable_testing()

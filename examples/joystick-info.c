@@ -551,6 +551,7 @@ int main(int argc, char** argv)
         drawCircle(&renderer, red.x, red.y, 1.0f, 0.18f, 0.18f);
         if (screenshotPath && (!frames || frame + 1 == frames))
             saveScreenshot(screenshotPath, width, height);
+        glxShowFPS();
         glxSwapBuffers(renderer.window);
         if (frames && frame + 1 >= frames)
             break;

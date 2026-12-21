@@ -142,6 +142,21 @@ int main()
     const auto bad = glx::TryLoadFontBinaryFromMemory(std::span<const u8>{});
     CHECK(!bad.has_value());
 
+    // BMFont XML + PNG atlas.
+    const std::filesystem::path bmFontPath = GLX_BMFONT_TEST_PATH;
+    CHECK(glx::Font::IsBMFontFile(bmFontPath));
+    const glx::Font bmFont = glx::Font::Load(bmFontPath);
+    CHECK(bmFont.isValid());
+    CHECK(bmFont.getKind() == glx::FontKind::Color);
+    CHECK(bmFont.getFamily() == "ZunftUndKrone");
+    CHECK(bmFont.getGlyphs().size() == 192);
+    CHECK(bmFont.hasGlyph('A'));
+    CHECK(bmFont.getAtlas().getWidth() == 864);
+    CHECK(bmFont.getAtlas().getHeight() == 1152);
+    std::printf("BMFont '%s': %zu Glyphen, %dx%d Atlas\n",
+                bmFont.getFamily().c_str(), bmFont.getGlyphs().size(),
+                bmFont.getAtlas().getWidth(), bmFont.getAtlas().getHeight());
+
     // Full 3D path: FreeType outline -> earcut caps -> extruded walls.
     const std::filesystem::path systemFont = glx::FindSystemFont();
     if (!systemFont.empty())

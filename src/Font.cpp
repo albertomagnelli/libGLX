@@ -10,9 +10,69 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
+#include <fstream>
+#include <string_view>
+#include <unordered_map>
 #include <utility>
 
 namespace glx {
+namespace {
+
+std::string ReadTextFile(const std::filesystem::path& file) {
+    std::ifstream input(file, std::ios::binary);
+    if (!input) throw FontError("Schriftdatei konnte nicht geöffnet werden: " + file.string());
+    return {std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()};
+}
+
+using Attributes = std::unordered_map<std::string, std::string>;
+
+Attributes ParseAttributes(const std::string_view tag) {
+    Attributes result;
+    std::size_t cursor = 0;
+    while (cursor < tag.size()) {
+        const std::size_t keyStart = tag.find_first_not_of(" \t\r\n/", cursor);
+        if (keyStart == std::string_view::npos) break;
+        const std::size_t equals = tag.find('=', keyStart);
+        if (equals == std::string_view::npos) break;
+        const std::size_t valueStart = tag.find_first_of("\"'", equals + 1);
+        if (valueStart == std::string_view::npos) break;
+        const char quote = tag[valueStart];
+        const std::size_t valueEnd = tag.find(quote, valueStart + 1);
+        if (valueEnd == std::string_view::npos) break;
+        result.emplace(std::string(tag.substr(keyStart, equals - keyStart)),
+                       std::string(tag.substr(valueStart + 1, valueEnd - valueStart - 1)));
+        cursor = valueEnd + 1;
+    }
+    return result;
+}
+
+std::vector<Attributes> FindElements(const std::string_view text,
+                                     const std::string_view element) {
+    std::vector<Attributes> result;
+    std::size_t position = 0;
+    const std::string needle = "<" + std::string(element);
+    while ((position = text.find(needle, position)) != std::string_view::npos) {
+        const std::size_t end = text.find('>', position + needle.size());
+        if (end == std::string_view::npos) break;
+        result.push_back(ParseAttributes(text.substr(position + needle.size(),
+                                                     end - position - needle.size())));
+        position = end + 1;
+    }
+    return result;
+}
+
+i32 AttributeInt(const Attributes& attributes, const char* key, const i32 fallback) {
+    const auto it = attributes.find(key);
+    if (it == attributes.end()) return fallback;
+    const char* begin = it->second.c_str();
+    char* end = nullptr;
+    const long value = std::strtol(begin, &end, 10);
+    return end == begin ? fallback : static_cast<i32>(value);
+}
+
+}  // namespace
+
 Font Font::Build(const std::string& family, const FontBinaryHeader& header,
                  const std::vector<FontBinaryGlyph>& glyphs,
                  const std::vector<FontBinaryKerning>& kerning,
@@ -119,7 +179,104 @@ MeshFont MeshFont::FromBinary(const FontBinaryData& binary) {
 }
 
 Font Font::Load(const std::filesystem::path& file) {
+    if (IsBMFontFile(file)) {
+        return LoadBMFont(file);
+    }
     return FromBinary(LoadFontBinary(file));
+}
+
+bool Font::IsBMFontFile(const std::filesystem::path& file) noexcept {
+    const std::string extension = file.extension().string();
+    if (extension == ".fnt" || extension == ".FNT") return true;
+    std::ifstream input(file, std::ios::binary);
+    if (!input) return false;
+    std::array<char, 5> head{};
+    input.read(head.data(), head.size());
+    return input.gcount() == static_cast<std::streamsize>(head.size()) &&
+           std::string(head.data(), head.size()) == "<?xml";
+}
+
+Font Font::LoadBMFont(const std::filesystem::path& fntFile,
+                      const std::filesystem::path& atlasFile) {
+    const std::string xml = ReadTextFile(fntFile);
+    const auto infos = FindElements(xml, "info");
+    const auto commons = FindElements(xml, "common");
+    if (infos.empty() || commons.empty()) {
+        throw FontError("Keine BMFont-<info> oder <common> gefunden: " + fntFile.string());
+    }
+
+    const auto& info = infos.front();
+    const auto& common = commons.front();
+    const auto faceIt = info.find("face");
+    const std::string family = faceIt == info.end() ? "BMFont" : faceIt->second;
+    const f32 size = static_cast<f32>(AttributeInt(info, "size", 32));
+    const i32 lineHeight = AttributeInt(common, "lineHeight", static_cast<i32>(size));
+    const i32 base = AttributeInt(common, "base", static_cast<i32>(size));
+
+    std::filesystem::path atlasPath = atlasFile;
+    if (atlasPath.empty()) {
+        const auto pages = FindElements(xml, "page ");
+        if (pages.empty()) {
+            throw FontError("BMFont enthält keine <page>: " + fntFile.string());
+        }
+        const auto fileIt = pages.front().find("file");
+        if (fileIt == pages.front().end() || fileIt->second.empty()) {
+            throw FontError("BMFont-<page> ohne Dateiname: " + fntFile.string());
+        }
+        atlasPath = fileIt->second;
+        if (atlasPath.is_relative()) {
+            atlasPath = fntFile.parent_path() / atlasPath;
+        }
+    }
+
+    // Keep the atlas RGB(A) bytes untouched: this BMFont is a coloured bitmap
+    // font, so neither the colours nor the alpha coverage may be discarded.
+    const std::vector<u8> atlasBytes = ReadFileBytes(atlasPath);
+
+    FontBinaryHeader header;
+    header.kind = static_cast<u32>(FontBinaryKind::Color);
+    header.flags = 0;
+    header.fallback = '?';
+    header.unitsPerEm = static_cast<u32>(size > 0.f ? size : 1.f);
+    header.familyBytes = static_cast<u32>(family.size());
+    header.emSize = size;
+    header.ascent = static_cast<f32>(base);
+    header.descent = static_cast<f32>(std::max(0, lineHeight - base));
+    header.lineHeight = static_cast<f32>(lineHeight);
+    header.spread = 0.f;
+
+    FontBinaryData binary;
+    binary.header = header;
+    binary.family = family;
+    binary.atlasPng = atlasBytes;
+
+    for (const auto& attributes : FindElements(xml, "char ")) {
+        FontBinaryGlyph glyph;
+        glyph.codepoint = static_cast<u32>(AttributeInt(attributes, "id", 0));
+        glyph.atlas = FontGlyphRect{
+            static_cast<f32>(AttributeInt(attributes, "x", 0)),
+            static_cast<f32>(AttributeInt(attributes, "y", 0)),
+            static_cast<f32>(AttributeInt(attributes, "width", 0)),
+            static_cast<f32>(AttributeInt(attributes, "height", 0))};
+        glyph.bearing = vec2{static_cast<f32>(AttributeInt(attributes, "xoffset", 0)),
+                             -static_cast<f32>(AttributeInt(attributes, "yoffset", 0))};
+        glyph.advance = static_cast<f32>(AttributeInt(attributes, "xadvance", 0));
+        if (glyph.codepoint != 0) binary.glyphs.push_back(glyph);
+    }
+    if (binary.glyphs.empty()) {
+        throw FontError("BMFont enthält keine Glyphen: " + fntFile.string());
+    }
+
+    for (const auto& attributes : FindElements(xml, "kerning ")) {
+        binary.kerning.push_back(FontBinaryKerning{
+            static_cast<u32>(AttributeInt(attributes, "first", 0)),
+            static_cast<u32>(AttributeInt(attributes, "second", 0)),
+            static_cast<f32>(AttributeInt(attributes, "amount", 0))});
+    }
+
+    LOG_DEBUG("glx", "BMFont geladen: {} ({} Glyphen, {} Atlas-Bytes)", family,
+              binary.glyphs.size(), binary.atlasPng.size());
+    return FromBinary(binary);
 }
 
 Font Font::Load(const std::filesystem::path& file, const f32 size) {

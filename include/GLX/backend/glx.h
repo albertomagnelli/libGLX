@@ -6260,6 +6260,16 @@ GLXAPI GLXwindow* glxGetCurrentContext(void);
  */
 GLXAPI void glxSwapBuffers(GLXwindow* window);
 
+/*! @brief Draws the current frames per second with the built-in default font.
+ *
+ *  This is the C entry point for glx::ShowFPS() and uses its defaults
+ *  (top-right, white, 20 px). Call it once per frame after drawing and
+ *  before @ref glxSwapBuffers.
+ *
+ *  @ingroup window
+ */
+GLXAPI void glxShowFPS(void);
+
 /*! @brief Sets the swap interval for the current context.
  *
  *  This function sets the swap interval for the current OpenGL or OpenGL ES

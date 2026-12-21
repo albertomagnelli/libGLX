@@ -87,6 +87,9 @@ void ShowFPS(GlxTextAlignH horizontal = GlxTextAlignH::Right,
 
 Standard ist oben rechts, weiß, 20 px. Die Ausrichtung bezieht sich auf die
 tatsächliche Glyphen-Bounding-Box; Blend- und Depth-State werden wiederhergestellt.
+Für C-Beispiele gibt es `glxShowFPS()` in `GLX/backend/glx.h` mit denselben
+Defaults; alle Beispiele mit Renderloop rufen es direkt vor `glxSwapBuffers()`
+auf (GLES-Beispiel ausgenommen).
 
 ## Schriften
 
@@ -98,6 +101,11 @@ Daten. Darauf aufbauend liefert `GLX/Font.hpp` einen Atlas-Font
 (`glx::Font::Load`, `FontKind::Bitmap/Sdf/Msdf`, Metriken, Kerning,
 `Image`-Atlas) und `GLX/MeshFont.hpp` einen gebackenen Mesh-Font
 (`glx::MeshFont::Load`, Positionen/Normalen/Indizes in EM-Einheiten).
+Zusätzlich erkennt `glx::Font::Load()` BMFont-Dateien (`.fnt`-XML plus PNG-
+Atlas aus `<page file="...">`, relativ zur `.fnt`); `Font::LoadBMFont()`
+nimmt den Atlas-Pfad optional explizit. Der Alpha-Kanal des Atlas wird in
+einen Graustufen-Atlas überführt, damit die bestehenden Text-Shader unverändert
+arbeiten. Kerning-Paare aus `<kerning>` werden übernommen.
 `tests/glx_font` prüft das Format an `examples/CloisterBlack.sglfont`, einen
 Mesh-Roundtrip und den vollständigen `Font3d`-Pfad (FreeType → earcut →
 Extrusion → `saveBinary`). `examples/font-text` zeigt die praktische Nutzung:

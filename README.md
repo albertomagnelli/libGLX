@@ -43,8 +43,8 @@ Das Badge zeigt den Status des letzten Laufs auf `main`; alle Läufe stehen unte
   über `GL_EXT_mesh_shader`), `Geometry`, `Noise`, `GpuTimer`,
   `Audio` (`Wave`, `Sound`, `Music`, `AudioStream`; WAV/FLAC/MP3/OGG/QOA/XM
   über miniaudio, stb_vorbis, qoa und jar_xm), `Font`/`MeshFont`/`Font3d`
-  (Loader für das SGL-`.sglfont`-Format, SDF-/MSDF-Atlas und extrudierte
-  3D-Glyphen aus FreeType-Umrissen via earcut).
+  (Loader für das SGL-`.sglfont`-Format, BMFont-`.fnt` + PNG-Atlas,
+  SDF-/MSDF-Atlas und extrudierte 3D-Glyphen aus FreeType-Umrissen via earcut).
 
 ## Voraussetzungen
 

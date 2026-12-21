@@ -36,6 +36,11 @@ public:
     Font() = default;
 
     [[nodiscard]] static Font Load(const std::filesystem::path& file);
+    // BMFont (.fnt XML + PNG atlas). The atlas path from <page file="..."/>
+    // is resolved relative to the .fnt file unless atlasFile is given.
+    [[nodiscard]] static Font LoadBMFont(const std::filesystem::path& fntFile,
+                                         const std::filesystem::path& atlasFile = {});
+    [[nodiscard]] static bool IsBMFontFile(const std::filesystem::path& file) noexcept;
     // Selects the available atlas size closest to size (multi-size bitmap fonts).
     [[nodiscard]] static Font Load(const std::filesystem::path& file, f32 size);
     [[nodiscard]] static Font LoadFromMemory(std::span<const u8> bytes);

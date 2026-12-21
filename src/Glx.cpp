@@ -1489,4 +1489,9 @@ void main()
             glEnable(GL_DEPTH_TEST);
     }
 
+}  // namespace glx
+
+GLXAPI void glxShowFPS(void)
+{
+    glx::ShowFPS();
 }

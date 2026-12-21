@@ -424,6 +424,16 @@ GimpGoldResult LoadGimpGoldFont(const GimpGoldRequest& request,
         sourceGlyphs[glyph.codepoint] = &glyph;
     }
 
+    struct CroppedGlyph {
+        glx::FontBinaryGlyph glyph;
+        i32 sourceX{0};
+        i32 sourceY{0};
+        i32 width{0};
+        i32 height{0};
+        i32 packedX{0};
+        i32 packedY{0};
+    };
+
     GimpGoldResult result;
     glx::FontBinaryData& color = result.binary;
     color.family = sourceBinary.family;
@@ -440,6 +450,8 @@ GimpGoldResult LoadGimpGoldFont(const GimpGoldRequest& request,
 
     const i32 atlasWidth = atlas.getWidth();
     const i32 atlasHeight = atlas.getHeight();
+    std::vector<CroppedGlyph> croppedGlyphs;
+    croppedGlyphs.reserve(actualCodepoints.size());
     for (const u32 codepoint : actualCodepoints) {
         const auto found = entries.find(codepoint);
         if (found == entries.end()) {
@@ -452,9 +464,9 @@ GimpGoldResult LoadGimpGoldFont(const GimpGoldRequest& request,
         const glx::FontBinaryGlyph& sourceGlyph = *sourceFound->second;
         const ManifestGlyph& placement = *found->second;
 
-        glx::FontBinaryGlyph glyph;
-        glyph.codepoint = codepoint;
-        glyph.advance = sourceGlyph.advance;
+        CroppedGlyph cropped;
+        cropped.glyph.codepoint = codepoint;
+        cropped.glyph.advance = sourceGlyph.advance;
 
         const i32 minX = std::clamp(placement.cellX, 0, atlasWidth);
         const i32 minY = std::clamp(placement.cellY, 0, atlasHeight);
@@ -478,30 +490,82 @@ GimpGoldResult LoadGimpGoldFont(const GimpGoldRequest& request,
         }
 
         if (right >= left && bottom >= top) {
-            const i32 width = right - left + 1;
-            const i32 height = bottom - top + 1;
-            glyph.atlas = glx::FontGlyphRect{
-                static_cast<f32>(left), static_cast<f32>(top),
-                static_cast<f32>(width), static_cast<f32>(height)};
-            glyph.bearing.x =
+            cropped.sourceX = left;
+            cropped.sourceY = top;
+            cropped.width = right - left + 1;
+            cropped.height = bottom - top + 1;
+            cropped.glyph.bearing.x =
                 sourceGlyph.bearing.x +
                 static_cast<f32>(left - placement.bodyX);
-            glyph.bearing.y =
+            cropped.glyph.bearing.y =
                 sourceBinary.header.ascent +
                 static_cast<f32>(placement.bodyY - top);
         }
-        color.glyphs.push_back(glyph);
+        croppedGlyphs.push_back(cropped);
+    }
+
+    // Die GIMP-Zellen enthalten grossen transparenten Rand. Die sichtbaren
+    // Glyphen kompakt in einen eigenen Atlas packen, damit Vorschau und
+    // .sglfont-Atlas kompakt und massstabsgleich zum Bitmap-Atlas sind.
+    constexpr i32 kPackedWidth = 1024;
+    constexpr i32 kPackedPadding = 4;
+    i32 penX = kPackedPadding;
+    i32 penY = kPackedPadding;
+    i32 rowHeight = 0;
+    for (CroppedGlyph& cropped : croppedGlyphs) {
+        if (cropped.width <= 0 || cropped.height <= 0) continue;
+        if (cropped.width > kPackedWidth - 2 * kPackedPadding) {
+            Throw("GIMP-Glyphe ist zu breit fuer den Farb-Atlas.");
+        }
+        if (penX + cropped.width + kPackedPadding > kPackedWidth) {
+            penX = kPackedPadding;
+            penY += rowHeight + kPackedPadding;
+            rowHeight = 0;
+        }
+        cropped.packedX = penX;
+        cropped.packedY = penY;
+        penX += cropped.width + kPackedPadding;
+        rowHeight = std::max(rowHeight, cropped.height);
+    }
+    const i32 packedHeight = penY + rowHeight + kPackedPadding;
+    if (packedHeight <= 0 || packedHeight > 8192) {
+        Throw("GIMP-Farbatlas passt nicht in die maximale Atlasgroesse.");
+    }
+    glx::Image packedAtlas(kPackedWidth, packedHeight, glx::ImageFormat::Rgba, 0);
+    for (CroppedGlyph& cropped : croppedGlyphs) {
+        if (cropped.width > 0 && cropped.height > 0) {
+            cropped.glyph.atlas = glx::FontGlyphRect{
+                static_cast<f32>(cropped.packedX),
+                static_cast<f32>(cropped.packedY),
+                static_cast<f32>(cropped.width),
+                static_cast<f32>(cropped.height)};
+            for (i32 row = 0; row < cropped.height; ++row) {
+                const u8* const sourceRow =
+                    atlas.getData() +
+                    (static_cast<std::size_t>(cropped.sourceY + row) *
+                         static_cast<std::size_t>(atlasWidth) +
+                     static_cast<std::size_t>(cropped.sourceX)) *
+                        4;
+                u8* const targetRow =
+                    packedAtlas.getScanline(cropped.packedY + row) +
+                    static_cast<std::size_t>(cropped.packedX) * 4;
+                std::memcpy(targetRow, sourceRow,
+                            static_cast<std::size_t>(cropped.width) * 4);
+            }
+        }
+        color.glyphs.push_back(cropped.glyph);
     }
 
     color.kerning = sourceBinary.kerning;
-    color.atlasPng = glx::ImageIO::Encode(atlas, glx::ImageFileFormat::Png);
+    color.atlasPng =
+        glx::ImageIO::Encode(packedAtlas, glx::ImageFileFormat::Png);
     color.header.glyphCount = static_cast<u32>(color.glyphs.size());
     color.header.kerningCount = static_cast<u32>(color.kerning.size());
     color.header.payloadBytes = static_cast<u32>(color.atlasPng.size());
     if (color.glyphs.empty()) {
         Throw("GIMP-Farbfont enthaelt keine Glyphen.");
     }
-    result.atlas = std::move(atlas);
+    result.atlas = std::move(packedAtlas);
     return result;
 }
 

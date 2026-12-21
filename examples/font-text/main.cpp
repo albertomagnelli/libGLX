@@ -34,6 +34,7 @@ struct Options {
     f32 fontSize = 48.f;
     bool hidden = false;
     std::string shotPath;
+    std::string bmFontPath;
     std::string text;
 };
 
@@ -60,6 +61,7 @@ Options parseArgs(int argc, char** argv) {
             options.height = std::stoi(value.substr(x + 1));
         } else if (arg == "--font-size") options.fontSize = std::stof(next("--font-size"));
         else if (arg == "--text") options.text = next("--text");
+        else if (arg == "--bmfont") options.bmFontPath = next("--bmfont");
         else if (arg == "--hidden") options.hidden = true;
         else if (arg == "--help" || arg == "-h") {
             std::printf(
@@ -67,6 +69,7 @@ Options parseArgs(int argc, char** argv) {
                 "  --size WxH        window size (default 900x380)\n"
                 "  --font-size N     initial em size in pixels (default 48)\n"
                 "  --text STRING     text to render ('\\n' for a new line)\n"
+                "  --bmfont FILE     BMFont .fnt (+ PNG atlas) instead of the built-in font\n"
                 "  --shot FILE       render one frame, write a PPM and exit\n"
                 "  --hidden          start with a hidden window\n");
             std::exit(0);
@@ -233,14 +236,18 @@ in float vInvert;
 uniform sampler2D uAtlas;
 uniform vec4 uColor;
 uniform float uIsSdf;
+uniform float uIsColor;
 out vec4 fragColor;
 void main() {
-    float d = texture(uAtlas, vUv).r;
+    vec4 texel = texture(uAtlas, vUv);
+    float d = texel.r;
     d = mix(d, 1.0 - d, vInvert * uIsSdf);
     float width = max(fwidth(d) * 0.75, 0.002);
     float sdfAlpha = smoothstep(0.5 - width, 0.5 + width, d);
-    float alpha = mix(d, sdfAlpha, uIsSdf);
-    fragColor = vec4(uColor.rgb, uColor.a * alpha);
+    float alpha = mix(texel.r, sdfAlpha, uIsSdf);
+    vec3 rgb = uIsColor > 0.5 ? texel.rgb : uColor.rgb;
+    if (uIsColor > 0.5) alpha = texel.a;
+    fragColor = vec4(rgb, uColor.a * alpha);
 }
 )";
 
@@ -260,7 +267,9 @@ int main(int argc, char** argv) {
 #endif
 
     try {
-        const glx::Font font = glx::Font::Load(GLX_FONT_SGLFONT_PATH);
+        const glx::Font font = options.bmFontPath.empty()
+                                   ? glx::Font::Load(GLX_FONT_SGLFONT_PATH)
+                                   : glx::Font::Load(options.bmFontPath);
         std::printf("font '%s': %zu glyphs, %.1f em, %dx%d atlas\n",
                     font.getFamily().c_str(), font.getGlyphs().size(), font.getMetrics().size,
                     font.getAtlas().getWidth(), font.getAtlas().getHeight());
@@ -293,6 +302,7 @@ int main(int argc, char** argv) {
         shader.use();
         shader.setUniform("uAtlas", 0);
         shader.setUniform("uIsSdf", font.isDistanceField() ? 1.f : 0.f);
+        shader.setUniform("uIsColor", font.isColor() ? 1.f : 0.f);
         shader.setUniform("uColor", vec4{0.96f, 0.97f, 1.f, 1.f});
         atlas.use(0);
 
@@ -352,6 +362,8 @@ int main(int argc, char** argv) {
             glBindVertexArray(vao);
             glDrawArrays(GL_TRIANGLES, 0, vertexCount);
 
+            glx::ShowFPS(glx::GlxTextAlignH::Right, glx::GlxTextAlignV::Top,
+                         glx::Color{90, 220, 255, 255}, 20.f);
             if (shotMode) {
                 std::vector<u8> pixels(static_cast<std::size_t>(width) * height * 3u);
                 glPixelStorei(GL_PACK_ALIGNMENT, 1);

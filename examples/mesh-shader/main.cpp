@@ -475,6 +475,7 @@ int main(int argc, char** argv) {
                 std::fflush(stdout);
             }
 
+            glx::ShowFPS();
             if (shotMode && frame >= options.shotFrames) {
                 std::vector<uint8_t> pixels(static_cast<size_t>(fbWidth) * fbHeight * 3u);
                 glPixelStorei(GL_PACK_ALIGNMENT, 1);

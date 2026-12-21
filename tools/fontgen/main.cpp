@@ -565,14 +565,8 @@ void drawPreviewCard(const char* title, const fontgen::GeneratedAtlasFont& font,
         return;
     }
 
-    const ImVec2 available = ImGui::GetContentRegionAvail();
-    const f32 maxWidth = std::max(64.f, available.x);
-    const f32 maxHeight = 250.f;
-    const f32 scale = std::min(maxWidth / static_cast<f32>(texture.getWidth()),
-                               maxHeight / static_cast<f32>(texture.getHeight()));
-    const ImVec2 size(
-        std::max(1.f, static_cast<f32>(texture.getWidth()) * scale),
-        std::max(1.f, static_cast<f32>(texture.getHeight()) * scale));
+    const ImVec2 size(static_cast<f32>(texture.getWidth()),
+                      static_cast<f32>(texture.getHeight()));
     const ImVec2 origin = ImGui::GetCursorScreenPos();
     ImDrawList* const drawList = ImGui::GetWindowDrawList();
 
@@ -834,7 +828,8 @@ void renderApp(AppState& state, const double now) {
     ImGui::EndChild();
 
     ImGui::SameLine();
-    ImGui::BeginChild("##previews", ImVec2(0.f, 0.f), true);
+    ImGui::BeginChild("##previews", ImVec2(0.f, 0.f), true,
+                      ImGuiWindowFlags_HorizontalScrollbar);
 
     if (state.previewDirty && !ImGui::IsAnyItemActive() &&
         (now - state.dirtySince) > 0.15) {

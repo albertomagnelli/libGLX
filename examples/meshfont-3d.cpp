@@ -447,6 +447,7 @@ bool RenderFrameToFile(const std::string& file, const i32 width, const i32 heigh
     scene.floor = Upload(BuildFloor(5200.f, -120.f));
 
     DrawScene(scene, renderWidth, renderHeight, time, false);
+    glx::ShowFPS();
 
     std::vector<u8> pixels(static_cast<std::size_t>(renderWidth) * renderHeight * 4u);
     glPixelStorei(GL_PACK_ALIGNMENT, 1);
@@ -553,6 +554,7 @@ int main(int argc, char** argv) {
             const i32 fbHeight = glx::GetRenderHeight();
             if (fbWidth > 0 && fbHeight > 0) {
                 DrawScene(scene, fbWidth, fbHeight, time, wireframe);
+                glx::ShowFPS();
                 glxSwapBuffers(glx::GetGlxWindow());
             }
         }
