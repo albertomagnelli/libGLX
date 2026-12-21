@@ -46,7 +46,7 @@
 #endif
 
 #define GLX_INCLUDE_NONE
-#include "../include/GLX/glx.h"
+#include "../../include/GLX/backend/glx.h"
 
 #include <stdbool.h>
 
@@ -335,7 +335,7 @@ typedef VkResult (APIENTRY * PFN_vkEnumerateInstanceExtensionProperties)(const c
 #include "platform.h"
 
 #define GLX_NATIVE_INCLUDE_NONE
-#include "../include/GLX/glxnative.h"
+#include "../../include/GLX/backend/glxnative.h"
 
 // Checks for whether the library has been initialized
 #define _GLX_REQUIRE_INIT()                         \

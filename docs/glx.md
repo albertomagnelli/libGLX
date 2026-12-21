@@ -31,6 +31,43 @@ void glxGamepadMakeGuid(int bus, int vendor, int product, int version,
 Umgebungsvariablen `GLX_GAMECONTROLLERDB` und `SDL_GAMECONTROLLERDB`
 können eine externe Datenbankdatei angeben.
 
+## C++-Initialisierung (Glx.hpp)
+
+`include/GLX/Glx.hpp` bietet `glx::InitGLX()` (C++23,
+`std::expected<bool, std::string>`). Die Funktion registriert den GLX-Fehler-
+Callback über `Logger.hpp`, ruft `glxInit()`, ermittelt die höchste verfügbare
+OpenGL-Core-Version (4.6 abwärts bis 3.3), erzeugt ein Fenster mit Current
+Context, lädt glad und aktiviert in Debug-Builds (`NDEBUG` nicht definiert)
+den OpenGL-Debug-Callback. Misserfolge kommen als `std::unexpected` mit
+Ursache zurück; `GetGlxWindow()` liefert das Fenster. Fenster und
+`glxTerminate()` werden von einer globalen RAII-Struktur beim Programmende
+automatisch abgeräumt – explizite Aufrufe sind nicht nötig. Der `atexit`-
+Handler wird erst am Ende von `InitGLX()` registriert, damit die von
+Wayland/EGL während der Fenstererzeugung registrierten Exit-Handler nicht
+zuerst den EGLDisplay ungültig machen.
+`tests/glx_init.cpp` prüft den Erfolgspfad.
+
+Zusätzlich stellt `Glx.hpp` Window-/Monitor-Wrapper im raylib-Stil bereit:
+`WindowShouldClose`, `IsWindowReady/Fullscreen/Hidden/Minimized/Maximized/
+Focused/Resized`, `ToggleFullscreen`, `ToggleBorderlessWindowed`,
+`Maximize/Minimize/RestoreWindow`, `CenterWindow`, `SetWindowTitle/Position/Monitor/MinSize/
+MaxSize/Size/Opacity/Focused`, `GetScreenWidth/Height`,
+`GetRenderWidth/Height`, `GetMonitorCount/CurrentMonitor`,
+`GetMonitorPosition/Width/Height/PhysicalWidth/PhysicalHeight/RefreshRate/Name`,
+`GetWindowPosition/ScaleDPI` und `Set/GetClipboardText`. Sie arbeiten auf dem
+von `InitGLX()` verwalteten Fenster und liefern ohne Fenster definierte
+Neutralwerte. Unter Wayland sind Fensterposition und -opacity nicht
+verfügbar; `GetCurrentMonitor()` liefert dort den Primary-Monitor.
+
+`Shader.hpp` unterstützt zusätzlich **GL_EXT_mesh_shader**: `ShaderStage::Task`
+und `ShaderStage::Mesh` (Dateiendungen `.task`/`.mesh`, auch `.task.glsl`/
+`.mesh.glsl`), Namenserkennung über `StageFromName`/`StageFromExtension` und
+automatisch injiziertes `#extension GL_EXT_mesh_shader : require`. Die Pipeline
+wird über `Shader::dispatchMeshTasks(numGroupsX, numGroupsY = 1, numGroupsZ = 1)` bzw.
+`dispatchMeshTasksIndirect(offset)` gestartet; `IsMeshShaderSupported()` und
+`hasMeshStages()` prüfen die Voraussetzungen. Ohne Treiberunterstützung sind
+die Dispatch-Aufrufe definierte No-ops mit einer Warnung.
+
 ## Force Feedback
 
 Neu sind sechs C-Funktionen; nicht unterstützte Geräte oder Plattformen

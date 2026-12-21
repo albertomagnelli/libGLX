@@ -6,7 +6,7 @@
 //========================================================================
 
 #define GLX_INCLUDE_NONE
-#include <GLX/glx.h>
+#include <../include/GLX/backend/glx.h>
 #include <glad/gl.h>
 
 #include <getopt.h>

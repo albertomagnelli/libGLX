@@ -13,7 +13,7 @@
 #ifndef NK_GLX_GL2_H_
 #define NK_GLX_GL2_H_
 
-#include <GLX/glx.h>
+#include <../include/GLX/backend/glx.h>
 
 enum nk_glx_init_state{
     NK_GLX_DEFAULT = 0,

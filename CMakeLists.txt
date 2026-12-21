@@ -93,7 +93,7 @@ write_basic_package_version_file(src/glxConfigVersion.cmake
 #--------------------------------------------------------------------
 # Add subdirectories
 #--------------------------------------------------------------------
-add_subdirectory(src)
+add_subdirectory(src/backend)
 
 if (GLX_BUILD_EXAMPLES)
     add_subdirectory(examples)
@@ -114,7 +114,8 @@ endif()
 if (GLX_INSTALL)
     install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
             FILES_MATCHING PATTERN glx.h PATTERN glxnative.h
-                           PATTERN gl.h PATTERN khrplatform.h)
+                           PATTERN gl.h PATTERN khrplatform.h
+                           PATTERN *.hpp)
 
     install(FILES "${GLX_BINARY_DIR}/src/glxConfig.cmake"
                   "${GLX_BINARY_DIR}/src/glxConfigVersion.cmake"

@@ -1,20 +1,25 @@
 
 add_library(glx ${GLX_LIBRARY_TYPE}
-                 "${GLX_SOURCE_DIR}/include/GLX/glx.h"
-                 "${GLX_SOURCE_DIR}/include/GLX/glxnative.h"
-                 internal.h platform.h mappings.h
-                 context.c init.c input.c monitor.c platform.c vulkan.c window.c
-                 egl_context.c osmesa_context.c null_platform.h null_joystick.h
-                 null_init.c null_monitor.c null_window.c null_joystick.c)
+                 "${GLX_SOURCE_DIR}/include/GLX/backend/glx.h"
+                 "${GLX_SOURCE_DIR}/include/GLX/backend/glxnative.h"
+        internal.h platform.h mappings.h
+        context.c init.c input.c monitor.c platform.c vulkan.c window.c
+        egl_context.c osmesa_context.c null_platform.h null_joystick.h
+        null_init.c null_monitor.c null_window.c null_joystick.c)
 
 # SDL-kompatible Gamepad-Datenbank: C++-Parser mit eingebettetem DB-Text,
 # über eine C-Brücke aus input.c und den Plattformen nutzbar.
 file(READ "${GLX_SOURCE_DIR}/data/gamecontrollerdb.txt" GLX_GAMEPAD_DB_CONTENT)
 configure_file("${GLX_SOURCE_DIR}/cmake/GamepadDatabaseData.hpp.in"
                "${GLX_BINARY_DIR}/src/generated/GLX/GamepadDatabaseData.hpp" @ONLY)
-target_sources(glx PRIVATE gamepad_database.cpp gamepad_db.h)
-target_include_directories(glx PRIVATE "${GLX_BINARY_DIR}/src/generated")
-set_target_properties(glx PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
+target_sources(glx PRIVATE gamepad_database.cpp gamepad_db.h
+                           ../Glx.cpp ../Logger.cpp
+                           ../Color.cpp ../Framebuffer.cpp ../Geometry.cpp
+                           ../GpuTimer.cpp ../Image.cpp ../Noise.cpp
+                           ../Shader.cpp ../Texture.cpp)
+target_include_directories(glx PRIVATE "${GLX_BINARY_DIR}/src/generated"
+                                      "${GLX_SOURCE_DIR}/src/backend/stb")
+set_target_properties(glx PROPERTIES CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON)
 
 # glad 4.6 Core: generierter Loader liegt unter include/glad und wird direkt
 # in die Bibliothek compiliert. Ohne GLX_BUILD_GLAD bleibt der Loader weg.
@@ -31,18 +36,18 @@ endif()
 # including the null backend, which still needs those bits to be functional
 if (APPLE)
     target_sources(glx PRIVATE macos_time.h macos_time.c posix_thread.h
-                                posix_module.c posix_thread.c)
+            posix_module.c posix_thread.c)
 elseif (WIN32)
     target_sources(glx PRIVATE win32_time.h win32_thread.h win32_module.c
-                                win32_time.c win32_thread.c)
+            win32_time.c win32_thread.c)
 else()
     target_sources(glx PRIVATE posix_time.h posix_thread.h posix_module.c
-                                posix_time.c posix_thread.c)
+            posix_time.c posix_thread.c)
 endif()
 
 add_custom_target(update_mappings
     COMMAND "${CMAKE_COMMAND}" -P "${GLX_SOURCE_DIR}/CMake/GenerateMappings.cmake" mappings.h.in mappings.h
-    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    WORKING_DIRECTORY ".."
     COMMENT "Updating gamepad mappings from upstream repository"
     SOURCES mappings.h.in "${GLX_SOURCE_DIR}/CMake/GenerateMappings.cmake"
     VERBATIM)
@@ -53,28 +58,28 @@ if (GLX_BUILD_COCOA)
     enable_language(OBJC)
     target_compile_definitions(glx PRIVATE _GLX_COCOA)
     target_sources(glx PRIVATE cocoa_platform.h cocoa_joystick.h cocoa_init.m
-                                cocoa_joystick.m cocoa_monitor.m cocoa_window.m
-                                nsgl_context.m)
+            cocoa_joystick.m cocoa_monitor.m cocoa_window.m
+            nsgl_context.m)
 endif()
 
 if (GLX_BUILD_WIN32)
     target_compile_definitions(glx PRIVATE _GLX_WIN32)
     target_sources(glx PRIVATE win32_platform.h win32_joystick.h win32_init.c
-                                win32_joystick.c win32_monitor.c win32_window.c
-                                wgl_context.c)
+            win32_joystick.c win32_monitor.c win32_window.c
+            wgl_context.c)
 endif()
 
 if (GLX_BUILD_X11)
     target_compile_definitions(glx PRIVATE _GLX_X11)
     target_sources(glx PRIVATE x11_platform.h x11_init.c
-                                x11_monitor.c x11_window.c xkb_unicode.c
-                                glx_context.c)
+            x11_monitor.c x11_window.c xkb_unicode.c
+            glx_context.c)
 endif()
 
 if (GLX_BUILD_WAYLAND)
     target_compile_definitions(glx PRIVATE _GLX_WAYLAND)
     target_sources(glx PRIVATE wl_platform.h wl_init.c
-                                wl_monitor.c wl_window.c)
+            wl_monitor.c wl_window.c)
 endif()
 
 if (GLX_BUILD_X11 OR GLX_BUILD_WAYLAND)
@@ -155,7 +160,8 @@ target_include_directories(glx PUBLIC
                            "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>")
 target_include_directories(glx PRIVATE
                            "${GLX_SOURCE_DIR}/src"
-                           "${GLX_BINARY_DIR}/src")
+                           "${GLX_BINARY_DIR}/src"
+                           "${GLX_BINARY_DIR}/src/backend")
 target_link_libraries(glx PRIVATE Threads::Threads)
 
 if (GLX_BUILD_WIN32)

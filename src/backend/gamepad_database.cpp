@@ -367,6 +367,10 @@ extern "C"
         const auto* mapping = GLX::detail::database().at(static_cast<std::size_t>(index));
         if (!mapping || !mapping->valid || mapping->platform != platform)
             return 0;
+        // SDL-GUIDs sind 32 Zeichen; die beiden `xinput`-Sonderzeilen der DB
+        // würden in parseMapping einen INVALID_VALUE auslösen.
+        if (mapping->guid.size() != 32 || mapping->name.size() >= 128)
+            return 0;
 
         std::string line = mapping->guid + "," + mapping->name + ",";
         for (const auto& entry : GLX::detail::kButtons)

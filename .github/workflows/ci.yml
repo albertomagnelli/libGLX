@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux-gcc-debug:
+    name: Linux / GCC / Debug (static)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build xvfb \
+            libx11-dev libxext-dev libxrandr-dev libxinerama-dev \
+            libxcursor-dev libxi-dev libxkbcommon-dev libwayland-dev \
+            libgl1-mesa-dev libglm-dev
+
+      - name: Configure
+        run: >-
+          cmake -S . -B build -G Ninja
+          -DCMAKE_BUILD_TYPE=Debug
+          -DGLX_BUILD_DOCS=OFF
+          -DGLX_BUILD_TESTS=ON
+          -DGLX_BUILD_EXAMPLES=ON
+          -DCMAKE_C_FLAGS=-Werror
+          -DCMAKE_CXX_FLAGS=-Werror
+
+      - name: Build
+        run: cmake --build build --parallel 2
+
+      - name: Test
+        run: xvfb-run -a ctest --test-dir build --output-on-failure
+
+  linux-clang-release:
+    name: Linux / Clang / Release (shared)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CC: clang
+      CXX: clang++
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build xvfb \
+            libx11-dev libxext-dev libxrandr-dev libxinerama-dev \
+            libxcursor-dev libxi-dev libxkbcommon-dev libwayland-dev \
+            libgl1-mesa-dev libglm-dev
+
+      - name: Configure
+        run: >-
+          cmake -S . -B build-shared -G Ninja
+          -DCMAKE_BUILD_TYPE=Release
+          -DBUILD_SHARED_LIBS=ON
+          -DGLX_BUILD_DOCS=OFF
+          -DGLX_BUILD_TESTS=ON
+          -DGLX_BUILD_EXAMPLES=OFF
+
+      - name: Build
+        run: cmake --build build-shared --parallel 2
+
+      - name: Test
+        run: xvfb-run -a ctest --test-dir build-shared --output-on-failure

@@ -2,7 +2,7 @@
 //
 // Interne C-Brücke zur C++-Gamepad-Datenbank (nur für GLX-Bausteine).
 //
-#include "../../include/GLX/glx.h"
+#include "../../include/GLX/backend/glx.h"
 
 #include <stddef.h>
 

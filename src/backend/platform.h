@@ -69,7 +69,7 @@
 
 #if defined(_GLX_WAYLAND)
  #include "wl_platform.h"
- #define GLX_EXPOSE_NATIVE_WAYLAND
+#define GLX_EXPOSE_NATIVE_WAYLAND
 #else
  #define GLX_WAYLAND_WINDOW_STATE
  #define GLX_WAYLAND_MONITOR_STATE
@@ -79,7 +79,7 @@
 
 #if defined(_GLX_X11)
  #include "x11_platform.h"
- #define GLX_EXPOSE_NATIVE_X11
+#define GLX_EXPOSE_NATIVE_X11
  #define GLX_EXPOSE_NATIVE_GLX
 #else
  #define GLX_X11_WINDOW_STATE
@@ -177,7 +177,7 @@
  #define GLX_PLATFORM_MUTEX_STATE  GLX_WIN32_MUTEX_STATE
 #elif defined(GLX_BUILD_POSIX_THREAD)
  #include "posix_thread.h"
- #define GLX_PLATFORM_TLS_STATE    GLX_POSIX_TLS_STATE
+#define GLX_PLATFORM_TLS_STATE    GLX_POSIX_TLS_STATE
  #define GLX_PLATFORM_MUTEX_STATE  GLX_POSIX_MUTEX_STATE
 #endif
 
@@ -197,7 +197,7 @@
  #define GLX_PLATFORM_LIBRARY_TIMER_STATE  GLX_MACOS_LIBRARY_TIMER_STATE
 #elif defined(GLX_BUILD_POSIX_TIMER)
  #include "posix_time.h"
- #define GLX_PLATFORM_LIBRARY_TIMER_STATE  GLX_POSIX_LIBRARY_TIMER_STATE
+#define GLX_PLATFORM_LIBRARY_TIMER_STATE  GLX_POSIX_LIBRARY_TIMER_STATE
 #endif
 
 #if defined(_WIN32)
@@ -208,6 +208,6 @@
 
 #if defined(_GLX_WAYLAND) || defined(_GLX_X11)
  #include "posix_poll.h"
- #define GLX_BUILD_POSIX_POLL
+#define GLX_BUILD_POSIX_POLL
 #endif
 

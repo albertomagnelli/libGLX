@@ -26,7 +26,7 @@
 #define GLAD_GLES2_IMPLEMENTATION
 #include <glad/gles2.h>
 #define GLX_INCLUDE_NONE
-#include <GLX/glx.h>
+#include <../include/GLX/backend/glx.h>
 
 #include "linmath.h"
 

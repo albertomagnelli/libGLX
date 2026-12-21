@@ -28,7 +28,7 @@
 #define GLAD_VULKAN_IMPLEMENTATION
 #include <glad/vulkan.h>
 #define GLX_INCLUDE_NONE
-#include <GLX/glx.h>
+#include <../include/GLX/backend/glx.h>
 
 #include <stdio.h>
 #include <stdlib.h>

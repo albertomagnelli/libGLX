@@ -26,7 +26,7 @@
 #define GLAD_GL_IMPLEMENTATION
 #include <glad/gl.h>
 #define GLX_INCLUDE_NONE
-#include <GLX/glx.h>
+#include <../include/GLX/backend/glx.h>
 
 #include <stdarg.h>
 
