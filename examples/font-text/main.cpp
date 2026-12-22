@@ -124,6 +124,10 @@ struct Vertex {
     f32 u;
     f32 v;
     f32 invert;
+    f32 rectU0;
+    f32 rectV0;
+    f32 rectU1;
+    f32 rectV1;
 };
 
 // A few glyphs in the original CloisterBlack atlas were baked with the SDF
@@ -191,12 +195,12 @@ std::vector<Vertex> buildText(const glx::Font& font, const std::string_view text
             const f32 v0 = glyph->atlas.y / atlasHeight;
             const f32 u1 = (glyph->atlas.x + glyph->atlas.width) / atlasWidth;
             const f32 v1 = (glyph->atlas.y + glyph->atlas.height) / atlasHeight;
-            vertices.push_back({x, y, u0, v0, invert});
-            vertices.push_back({x, y + height, u0, v1, invert});
-            vertices.push_back({x + width, y, u1, v0, invert});
-            vertices.push_back({x + width, y, u1, v0, invert});
-            vertices.push_back({x, y + height, u0, v1, invert});
-            vertices.push_back({x + width, y + height, u1, v1, invert});
+            vertices.push_back({x, y, u0, v0, invert, u0, v0, u1, v1});
+            vertices.push_back({x, y + height, u0, v1, invert, u0, v0, u1, v1});
+            vertices.push_back({x + width, y, u1, v0, invert, u0, v0, u1, v1});
+            vertices.push_back({x + width, y, u1, v0, invert, u0, v0, u1, v1});
+            vertices.push_back({x, y + height, u0, v1, invert, u0, v0, u1, v1});
+            vertices.push_back({x + width, y + height, u1, v1, invert, u0, v0, u1, v1});
         }
         penX += glyph->advance * scale;
         previous = codepoint;
@@ -219,27 +223,35 @@ const char* vertexSource = R"(#version 450 core
 layout(location = 0) in vec2 aPosition;
 layout(location = 1) in vec2 aUv;
 layout(location = 2) in float aInvert;
+layout(location = 3) in vec4 aUvRect;
 uniform vec2 uResolution;
 out vec2 vUv;
 out float vInvert;
+flat out vec4 vUvRect;
 void main() {
     vec2 ndc = aPosition / uResolution * 2.0 - 1.0;
     gl_Position = vec4(ndc.x, -ndc.y, 0.0, 1.0);
     vUv = aUv;
     vInvert = aInvert;
+    vUvRect = aUvRect;
 }
 )";
 
 const char* fragmentSource = R"(#version 450 core
 in vec2 vUv;
 in float vInvert;
+flat in vec4 vUvRect;
 uniform sampler2D uAtlas;
 uniform vec4 uColor;
 uniform float uIsSdf;
 uniform float uIsColor;
 out vec4 fragColor;
 void main() {
-    vec4 texel = texture(uAtlas, vUv);
+    // Clamp to the texel centers inside this glyph's atlas rectangle so
+    // bilinear filtering never bleeds neighboring glyphs into quad edges.
+    vec2 halfTexel = 0.5 / vec2(textureSize(uAtlas, 0));
+    vec2 uv = clamp(vUv, vUvRect.xy + halfTexel, vUvRect.zw - halfTexel);
+    vec4 texel = texture(uAtlas, uv);
     float d = texel.r;
     d = mix(d, 1.0 - d, vInvert * uIsSdf);
     float width = max(fwidth(d) * 0.75, 0.002);
@@ -295,7 +307,7 @@ int main(int argc, char** argv) {
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
         glDisable(GL_DEPTH_TEST);
 
-        const glx::Texture2d atlas = glx::Texture2d::FromImage(font.getAtlas());
+        const glx::Texture2d atlas = font.createTexture();
         const glx::Shader shader = glx::Shader::FromSources({
             {glx::ShaderStage::Vertex, vertexSource, ".", "font.vert"},
             {glx::ShaderStage::Fragment, fragmentSource, ".", "font.frag"}});
@@ -320,6 +332,9 @@ int main(int argc, char** argv) {
         glEnableVertexArrayAttrib(vao, 2);
         glVertexArrayAttribFormat(vao, 2, 1, GL_FLOAT, GL_FALSE, 4 * sizeof(f32));
         glVertexArrayAttribBinding(vao, 2, 0);
+        glEnableVertexArrayAttrib(vao, 3);
+        glVertexArrayAttribFormat(vao, 3, 4, GL_FLOAT, GL_FALSE, 5 * sizeof(f32));
+        glVertexArrayAttribBinding(vao, 3, 0);
         glBindVertexArray(vao);
 
         f32 fontSize = options.fontSize;

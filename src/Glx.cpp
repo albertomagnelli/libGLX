@@ -1359,7 +1359,7 @@ void main()
             if (!overlay.font->isValid())
                 return;
             overlay.atlas = std::make_unique<Texture2d>(
-                Texture2d::FromImage(overlay.font->getAtlas()));
+                overlay.font->createTexture());
             overlay.shader = std::make_unique<Shader>(Shader::FromSources({
                 {ShaderStage::Vertex, kFpsVertexSource, ".", "fps.vert"},
                 {ShaderStage::Fragment, kFpsFragmentSource, ".", "fps.frag"}}));

@@ -133,6 +133,14 @@ Font Font::Build(const std::string& family, const FontBinaryHeader& header,
     return font;
 }
 
+Texture2d Font::createTexture() const {
+    TextureOptions options;
+    options.wrapS = TextureWrap::ClampToEdge;
+    options.wrapT = TextureWrap::ClampToEdge;
+    options.mipmaps = MipmapMode::None;
+    return Texture2d::FromImage(m_atlas, options);
+}
+
 Font Font::FromBinary(const FontBinaryData& binary) {
     if (binary.isMesh()) {
         throw FontError("Binäre Mesh-Schrift muss mit glx::MeshFont geladen werden.");

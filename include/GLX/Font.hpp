@@ -6,6 +6,7 @@
 
 #include "FontBinary.hpp"
 #include "Image.hpp"
+#include "Texture.hpp"
 #include "Types.hpp"
 
 #include <expected>
@@ -80,6 +81,9 @@ public:
     [[nodiscard]] const std::vector<f32>& getAvailableSizes() const noexcept {
         return m_availableSizes;
     }
+
+    // Uploads the atlas with atlas-safe settings (clamp-to-edge, no mipmaps).
+    [[nodiscard]] Texture2d createTexture() const;
 
     [[nodiscard]] const FontBinaryGlyph* getGlyph(u32 codepoint) const noexcept;
     [[nodiscard]] bool hasGlyph(u32 codepoint) const noexcept { return getGlyph(codepoint) != nullptr; }

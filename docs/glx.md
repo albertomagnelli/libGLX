@@ -103,9 +103,11 @@ Daten. Darauf aufbauend liefert `GLX/Font.hpp` einen Atlas-Font
 (`glx::MeshFont::Load`, Positionen/Normalen/Indizes in EM-Einheiten).
 Zusätzlich erkennt `glx::Font::Load()` BMFont-Dateien (`.fnt`-XML plus PNG-
 Atlas aus `<page file="...">`, relativ zur `.fnt`); `Font::LoadBMFont()`
-nimmt den Atlas-Pfad optional explizit. Der Alpha-Kanal des Atlas wird in
-einen Graustufen-Atlas überführt, damit die bestehenden Text-Shader unverändert
-arbeiten. Kerning-Paare aus `<kerning>` werden übernommen.
+nimmt den Atlas-Pfad optional explizit. Die RGBA-/RGB-Farben des Atlas bleiben
+erhalten (`FontKind::Color`, `Font::isColor()`), die Deckkraft kommt aus dem
+Alpha-Kanal. `Font::createTexture()` lädt den Atlas mit Clamp-to-Edge und ohne
+Mipmaps – sonst saugt ein verkleinertes Glyph Farben aus Nachbarn im Atlas.
+Kerning-Paare aus `<kerning>` werden übernommen.
 `tests/glx_font` prüft das Format an `examples/CloisterBlack.sglfont`, einen
 Mesh-Roundtrip und den vollständigen `Font3d`-Pfad (FreeType → earcut →
 Extrusion → `saveBinary`). `examples/font-text` zeigt die praktische Nutzung:
