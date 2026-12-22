@@ -7,6 +7,7 @@
 #include <cstdint>
 
 #include <glm/glm.hpp>
+#include <glm/gtc/quaternion.hpp>
 
 #ifndef GLX_TYPENAMES
 #define GLX_TYPENAMES

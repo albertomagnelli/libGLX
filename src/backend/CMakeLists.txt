@@ -19,6 +19,10 @@ target_sources(glx PRIVATE gamepad_database.cpp gamepad_db.h
                            ../Shader.cpp ../Texture.cpp
                            ../Audio.cpp ../AudioCodecs.cpp
                            ../Font.cpp ../FontBinary.cpp ../DefaultFont.cpp
+                           ../MeshFont.cpp ../Material.cpp ../MeshVertex.cpp ../Model.cpp
+                           ../detail/ModelObj.cpp ../detail/TinyObjLoaderImpl.cpp
+                           ../../third_party/model/cgltf_impl.c
+                           ../../third_party/model/ufbx.c
                            audio/miniaudio.c audio/qoa_impl.c
                            audio/jar_xm_impl.c audio/stb_vorbis.c)
 target_include_directories(glx PRIVATE "${GLX_BINARY_DIR}/src/generated"
@@ -80,6 +84,9 @@ endif()
 set_source_files_properties(audio/miniaudio.c audio/qoa_impl.c
                             audio/jar_xm_impl.c audio/stb_vorbis.c
                             ${GLX_FREETYPE_SOURCES} GposKerning.c
+                            ../../third_party/model/cgltf_impl.c
+                            ../../third_party/model/ufbx.c
+                            ../detail/TinyObjLoaderImpl.cpp
                             PROPERTIES COMPILE_OPTIONS "-w")
 set_target_properties(glx PROPERTIES CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON)
 
@@ -91,7 +98,8 @@ if (UNIX AND GLX_BUILD_SHARED_LIBRARY)
                                 ../Image.cpp ../Noise.cpp ../Shader.cpp ../Texture.cpp
                                 ../Audio.cpp ../AudioCodecs.cpp
                                 ../Font.cpp ../FontBinary.cpp ../DefaultFont.cpp
-                                ../MeshFont.cpp
+                                ../MeshFont.cpp ../Material.cpp
+                                ../MeshVertex.cpp ../Model.cpp
                                 PROPERTIES COMPILE_OPTIONS "-fvisibility=default")
 endif()
 

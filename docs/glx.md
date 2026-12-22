@@ -115,6 +115,19 @@ Atlas-Textur, Glyphen-Quads, Kerning und SDF-Shading. `examples/meshfont-3d`
 zeigt extrudierte 3D-Schrift mit Blinn-Phong, Rim-Light, Bodengitter und
 weichem Schatten; `F` schaltet Drahtgitter, `--frame FILE` schreibt ein PNG.
 
+## Modelle (CPU-seitig)
+
+`GLX/Model.hpp`, `GLX/Material.hpp` und `GLX/MeshVertex.hpp` sind reine
+Datenklassen: sie halten Vertices, Indizes, Nodes, Skins, Animationen und
+PBR-Material-Maps (`glx::Image`), ohne OpenGL-Objekte oder Uploads.
+
+`glx::ModelIO::Load()`/`LoadFromMemory()` und `glx::ModelAnimationIO::Load()`
+lesen `.gltf`/`.glb` (cgltf, eingebettete Buffer/Data-URIs), `.fbx` (ufbx,
+inkl. Skinning) und `.obj`/`.mtl` (tinyobjloader). Externe Texturen werden
+relativ zur Modelldatei gesucht; Alpha-Modus und PBR-Skalare des Materials
+werden übernommen. `tests/glx_model` lädt GLB, FBX mit Meshes, einen
+Animations-Clip und ein synthetisches OBJ.
+
 Zusätzlich stellt `Glx.hpp` Window-/Monitor-Wrapper im raylib-Stil bereit:
 `WindowShouldClose`, `IsWindowReady/Fullscreen/Hidden/Minimized/Maximized/
 Focused/Resized`, `ToggleFullscreen`, `ToggleBorderlessWindowed`,

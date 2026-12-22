@@ -91,6 +91,7 @@ tests/glxinfo
 tests/glx_init
 tests/glx_init_hints
 tests/glx_font
+tests/glx_model
 tests/icon
 tests/iconify
 tests/glx_features
