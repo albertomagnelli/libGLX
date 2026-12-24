@@ -48,9 +48,9 @@ set_target_properties(glx_font PROPERTIES CXX_STANDARD 23 CXX_STANDARD_REQUIRED 
 add_executable(glx_model glx_model.cpp)
 target_include_directories(glx_model BEFORE PRIVATE "${GLX_SOURCE_DIR}/include")
 target_compile_definitions(glx_model PRIVATE
-                           GLX_MODEL_GLB_PATH="${GLX_SOURCE_DIR}/tests/resources/character.glb"
-                           GLX_MODEL_FBX_PATH="${GLX_SOURCE_DIR}/tests/resources/walk.fbx"
-                           GLX_MODEL_MESH_FBX_PATH="${GLX_SOURCE_DIR}/tests/resources/zombie.fbx")
+                           GLX_MODEL_GLB_PATH="${GLX_SOURCE_DIR}/examples/model-viewer/resources/character.glb"
+                           GLX_MODEL_FBX_PATH="${GLX_SOURCE_DIR}/examples/model-viewer/resources/walk.fbx"
+                           GLX_MODEL_MESH_FBX_PATH="${GLX_SOURCE_DIR}/examples/model-viewer/resources/zombie.fbx")
 set_target_properties(glx_model PROPERTIES CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON
                                           FOLDER "GLX/Tests")
 enable_testing()

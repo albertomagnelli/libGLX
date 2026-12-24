@@ -126,7 +126,7 @@ lesen `.gltf`/`.glb` (cgltf, eingebettete Buffer/Data-URIs), `.fbx` (ufbx,
 inkl. Skinning) und `.obj`/`.mtl` (tinyobjloader). Externe Texturen werden
 relativ zur Modelldatei gesucht; Alpha-Modus und PBR-Skalare des Materials
 werden übernommen. `tests/glx_model` lädt GLB, FBX mit Meshes, einen
-Animations-Clip und ein synthetisches OBJ.
+Animations-Clip und ein synthetisches OBJ aus `examples/model-viewer/resources`.
 
 Zusätzlich stellt `Glx.hpp` Window-/Monitor-Wrapper im raylib-Stil bereit:
 `WindowShouldClose`, `IsWindowReady/Fullscreen/Hidden/Minimized/Maximized/

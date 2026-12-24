@@ -168,6 +168,14 @@ Glyphennetze, die mit Blinn-Phong plus Rim-Light über einem Bodengitter mit
 weichem Schatten gerendert werden. `F` schaltet Drahtgitter, `Esc` beendet,
 `--frame FILE` schreibt ein PNG; `--font FILE` wählt eine andere Schrift.
 
+`examples/model-viewer` portiert das SGL-Modellbeispiel auf `glx::ModelIO`:
+PBR-Metallic-Roughness-Rendering von `.glb`, `.fbx` und `.obj` mit Skinning,
+Node-Hierarchie, Animationen und `ModelAnimationIO`-Retargeting. `--frame FILE`
+schreibt ein PNG, `--time SEK` wählt den Animationszeitpunkt. Die
+Die Modelle liegen unter `examples/model-viewer/resources` und werden auch
+von `tests/glx_model` genutzt; `GLX_VIEWER_RESOURCES` kann auf ein anderes
+Asset-Verzeichnis zeigen.
+
 ## Tests
 
 - `glx_features`: Gamepad-Datenbank, GUID/Mapping, Force-Feedback-API und

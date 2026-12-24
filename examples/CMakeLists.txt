@@ -62,8 +62,22 @@ add_executable(meshfont-3d WIN32 MACOSX_BUNDLE meshfont-3d.cpp ${ICON})
 target_include_directories(meshfont-3d BEFORE PRIVATE
                            "${GLX_SOURCE_DIR}/include" "${GLX_GLM_INCLUDE_DIR}")
 target_compile_definitions(meshfont-3d PRIVATE GLX_INCLUDE_NONE)
-set_target_properties(meshfont-3d PROPERTIES CXX_STANDARD 23
-                      CXX_STANDARD_REQUIRED ON FOLDER "GLX/Examples")
+set_target_properties(meshfont-3d PROPERTIES CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON
+                                            FOLDER "GLX/Examples")
+
+# Model viewer: full untitled assets if available, otherwise the bundled tests/resources.
+add_executable(model-viewer WIN32 MACOSX_BUNDLE model-viewer.cpp ${ICON})
+target_include_directories(model-viewer BEFORE PRIVATE "${GLX_SOURCE_DIR}/include"
+                                                      ${GLX_GLM_INCLUDE_DIR})
+set(GLX_VIEWER_RESOURCES "${CMAKE_CURRENT_SOURCE_DIR}/model-viewer/resources"
+    CACHE PATH "Model-Viewer Assets")
+if (NOT EXISTS "${GLX_VIEWER_RESOURCES}/FuturisticGirl.obj")
+    set(GLX_VIEWER_RESOURCES "${GLX_SOURCE_DIR}/tests/resources")
+endif()
+target_compile_definitions(model-viewer PRIVATE GLX_INCLUDE_NONE
+                           GLX_MODEL_RESOURCES="${GLX_VIEWER_RESOURCES}")
+set_target_properties(model-viewer PROPERTIES CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON
+                                             FOLDER "GLX/Examples")
 add_executable(particles WIN32 MACOSX_BUNDLE particles.c ${ICON} ${TINYCTHREAD} ${GETOPT} ${GLAD_GL})
 add_executable(sharing WIN32 MACOSX_BUNDLE sharing.c ${ICON} ${GLAD_GL})
 add_executable(splitview WIN32 MACOSX_BUNDLE splitview.c ${ICON} ${GLAD_GL})
@@ -78,7 +92,8 @@ if (RT_LIBRARY)
 endif()
 
 set(GUI_ONLY_BINARIES boing gears heightmap particles sharing splitview
-    triangle-opengl triangle-opengles wave windows mesh-shader font-text meshfont-3d)
+    triangle-opengl triangle-opengles wave windows mesh-shader font-text meshfont-3d
+    model-viewer)
 set(CONSOLE_BINARIES offscreen joystick-info)
 
 set_target_properties(${GUI_ONLY_BINARIES} ${CONSOLE_BINARIES} PROPERTIES
