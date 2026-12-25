@@ -228,12 +228,25 @@ alles wirkt: `Ergebnis = global * lokal`. `clear()`, `loadIdentity()` und
 
 ```cpp
 canvas.setGlobalTransform(glx::Affine2{});   // zurücksetzen / ersetzen
-canvas.globalTranslate({40, 20});            // hängt rechts an: T * S
+canvas.globalTranslate({40, 20});            // hängt rechts an: T * R * S
 canvas.globalRotate(0.1f);
 canvas.globalScale(2.f);                     // auch globalScale(vec2)
 ```
 
 `getGlobalTransform()` liefert die aktuelle globale Abbildung.
+
+`glx::Affine2` selbst lässt sich fließend aufbauen (links nach rechts wie das
+Matrixprodukt, gleiche Reihenfolge wie `canvas.translate/rotate/scale`):
+
+```cpp
+const glx::Affine2 view = glx::Affine2{}.translated({40, 20}).rotated(0.1f).scaled(2.f);
+canvas.setGlobalTransform(view);
+canvas.setGlobalTransform(glx::Affine2{}.scaledAround({400, 330}, 1.1f).rotatedAround({400, 330}, a));
+```
+
+`translated`, `rotated`, `scaled` (vec2 oder f32), `rotatedAround`,
+`scaledAround`, `apply(p)`; statische Erzeuger sind `translation`, `rotation`,
+`scaling` (auch `scaling(f32)`).
 
 ## Canvas2D in ein Framebuffer rendern (MSAA 0–16)
 

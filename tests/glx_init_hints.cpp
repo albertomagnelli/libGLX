@@ -44,6 +44,9 @@ int main()
     CHECK(glx::GetScreenHeight() == 240);
     CHECK(glx::GetRenderWidth() >= 320);
     CHECK(glx::GetRenderHeight() >= 240);
+    CHECK(glx::GetScreenSize() == ivec2(glx::GetScreenWidth(), glx::GetScreenHeight()));
+    CHECK(glx::GetRenderSize() == ivec2(glx::GetRenderWidth(), glx::GetRenderHeight()));
+    CHECK(glx::GetScreenSize() == ivec2(320, 240));
     CHECK(std::string(glxGetWindowTitle(glx::GetGlxWindow())) == "GLX Hints Test");
 
     GLint samples = 0;

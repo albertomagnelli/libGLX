@@ -326,6 +326,35 @@ int main(int argc, char** argv) {
         CHECK(threw);
     }
 
+    // ── Affine2: fließende Kette ────────────────────────────────────────
+    {
+        const auto near = [](const vec2 a, const vec2 b) {
+            return std::abs(a.x - b.x) < 1e-4f && std::abs(a.y - b.y) < 1e-4f;
+        };
+        // Identität
+        CHECK(near(glx::Affine2{}.apply({3.f, 4.f}), {3.f, 4.f}));
+        // Kette links-nach-rechts = Matrixprodukt translate * rotate * scale,
+        // dieselbe Reihenfolge wie canvas.translate(); canvas.rotate(); canvas.scale()
+        const glx::Affine2 chain = glx::Affine2{}.translated({10.f, 0.f}).rotated(1.5707963f);
+        CHECK(near(chain.apply({1.f, 0.f}), {10.f, 1.f}));
+        // uniformes Skalieren + mehrere Schritte
+        const glx::Affine2 full =
+            glx::Affine2{}.translated({5.f, 5.f}).rotated(1.5707963f).scaled(2.f);
+        CHECK(near(full.apply({1.f, 0.f}), {5.f, 7.f}));
+        // Drehung um und Skalierung um einen Punkt
+        CHECK(near(glx::Affine2{}.rotatedAround({10.f, 10.f}, 1.5707963f).apply({12.f, 10.f}),
+                   {10.f, 12.f}));
+        CHECK(near(glx::Affine2{}.scaledAround({10.f, 10.f}, 2.f).apply({12.f, 10.f}),
+                   {14.f, 10.f}));
+        // Statische Erzeuger bleiben
+        CHECK(near(glx::Affine2::translation({1.f, 2.f}).apply({0.f, 0.f}), {1.f, 2.f}));
+        CHECK(near(glx::Affine2::scaling(2.f).apply({1.f, 1.f}), {2.f, 2.f}));
+        // Verkettung mit operator*: a * b wendet zuerst b an
+        const glx::Affine2 a = glx::Affine2::translation({10.f, 0.f});
+        const glx::Affine2 b = glx::Affine2::rotation(1.5707963f);
+        CHECK(near((a * b).apply({1.f, 0.f}), {10.f, 1.f}));
+    }
+
     // ── Globale affine Transformation ───────────────────────────────────
     {
         canvas.clear();
@@ -386,6 +415,10 @@ int main(int argc, char** argv) {
         glx::Framebuffer plain(kWidth, kHeight, {.samples = glx::SampleCount::None});
         CHECK(!plain.isMultisampled());
         CHECK(plain.getSampleCount() == 1);
+        plain.resize(ivec2{200, 100});
+        CHECK(plain.getWidth() == 200 && plain.getHeight() == 100);
+        plain.resize(ivec2{kWidth, kHeight});
+        CHECK(plain.getWidth() == kWidth && plain.getHeight() == kHeight);
     }
 
     // In ein Framebuffer-Ziel rendern; Bindung und Viewport werden wiederhergestellt.

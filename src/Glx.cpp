@@ -768,45 +768,33 @@ namespace glx
                         monitorY + (monitorHeight - height) / 2);
     }
 
-    i32 GetScreenWidth()
+    ivec2 GetScreenSize()
     {
         GLXwindow* const window = GetGlxWindow();
         int width = 0;
         int height = 0;
         if (window)
             glxGetWindowSize(window, &width, &height);
-        return width;
+        return {width, height};
     }
 
-    i32 GetScreenHeight()
-    {
-        GLXwindow* const window = GetGlxWindow();
-        int width = 0;
-        int height = 0;
-        if (window)
-            glxGetWindowSize(window, &width, &height);
-        return height;
-    }
+    i32 GetScreenWidth() { return GetScreenSize().x; }
 
-    i32 GetRenderWidth()
+    i32 GetScreenHeight() { return GetScreenSize().y; }
+
+    ivec2 GetRenderSize()
     {
         GLXwindow* const window = GetGlxWindow();
         int width = 0;
         int height = 0;
         if (window)
             glxGetFramebufferSize(window, &width, &height);
-        return width;
+        return {width, height};
     }
 
-    i32 GetRenderHeight()
-    {
-        GLXwindow* const window = GetGlxWindow();
-        int width = 0;
-        int height = 0;
-        if (window)
-            glxGetFramebufferSize(window, &width, &height);
-        return height;
-    }
+    i32 GetRenderWidth() { return GetRenderSize().x; }
+
+    i32 GetRenderHeight() { return GetRenderSize().y; }
 
     i32 GetMonitorCount()
     {

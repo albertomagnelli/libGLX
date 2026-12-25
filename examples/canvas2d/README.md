@@ -87,9 +87,13 @@ renderer.draw(moving, size);
   MSAA-16x-Framebuffer geglättet.
 - Ein `Canvas2D` braucht einen `Canvas2DRenderer`, der länger lebt als das
   Canvas; Texturen müssen leben, solange der Batch gezeichnet wird.
-- Global: `canvas.setGlobalTransform(glx::Affine2{})` setzt eine Abbildung für
-  alles (`globalTranslate`/`globalRotate`/`globalScale`), die lokal-Stack,
-  `clear()` und `loadIdentity()` überdauert; `Ergebnis = global * lokal`.
+- Global: `canvas.setGlobalTransform(affine)` setzt eine Abbildung für alles,
+  die lokalen Stack, `clear()` und `loadIdentity()` überdauert;
+  `Ergebnis = global * lokal`. `glx::Affine2` baut man fließend, z. B.
+  `Affine2{}.scaledAround(center, zoom).rotatedAround(center, angle)`;
+  `canvas.globalTranslate/globalRotate/globalScale` sind die äquivalenten
+  Einzelschritte. Das Beispiel nutzt das für eine leichte Drehung und Zoom der
+  dynamischen Ebene um die Bildmitte.
 - Offscreen: das Beispiel rendert die Szene in ein `glx::Framebuffer` mit
   MSAA 16x (`glx::SampleCount::Sixteen`, auf diesem Rechner ggf. auf
   `GL_MAX_SAMPLES` begrenzt), löst mit `glx::ResolveFramebuffer()` auf und

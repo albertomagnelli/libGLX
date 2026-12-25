@@ -253,19 +253,20 @@ int main(int argc, char** argv) {
             if (glx::IsKeyPressed(GLX_KEY_SPACE)) paused = !paused;
 
             // Gezeichnet wird in Fensterkoordinaten, der Viewport in Pixeln.
-            const ivec2 size{glx::GetScreenWidth(), glx::GetScreenHeight()};
-            const i32 width = glx::GetRenderWidth();
-            const i32 height = glx::GetRenderHeight();
+            const ivec2 size = glx::GetScreenSize();
+            const ivec2 render = glx::GetRenderSize();
+            const i32 width = render.x;
+            const i32 height = render.y;
             if (width <= 0 || height <= 0) continue;
 
             if (size != recorded) {
                 recordStatic(staticLayer, checker, static_cast<f32>(size.x));
                 recorded = size;
             }
-            if (ivec2{width, height} != pixelSize) {
-                sceneMsaa.resize(width, height);
-                sceneResolved.resize(width, height);
-                pixelSize = {width, height};
+            if (render != pixelSize) {
+                sceneMsaa.resize(render);
+                sceneResolved.resize(render);
+                pixelSize = render;
             }
 
             const f64 now = glxGetTime();
@@ -275,14 +276,12 @@ int main(int argc, char** argv) {
             recordDynamic(dynamicLayer, time, mouse);
 
             // Globale Abbildung der dynamischen Ebene: leichte Drehung und
-            // Zoom um die Bildmitte (Ergebnis = global * lokal). Die statische
-            // Ebene bleibt unberührt.
+            // Zoom um die Bildmitte (Ergebnis = global * lokal). Die fließende
+            // Affine2-Kette liest sich in der Reihenfolge des Aufbaus.
             const vec2 center{static_cast<f32>(size.x) * 0.5f, static_cast<f32>(size.y) * 0.5f};
-            dynamicLayer.setGlobalTransform({});
-            dynamicLayer.globalTranslate(center);
-            dynamicLayer.globalRotate(0.02f * std::sin(time));
-            dynamicLayer.globalScale(1.f + 0.02f * std::sin(time * 1.5f));
-            dynamicLayer.globalTranslate(-center);
+            dynamicLayer.setGlobalTransform(glx::Affine2{}
+                                                .scaledAround(center, 1.f + 0.02f * std::sin(time * 1.5f))
+                                                .rotatedAround(center, 0.2f * std::sin(time)));
 
             // Unveränderte Ebenen lädt flush() nicht erneut hoch.
             const glx::CanvasBatch& fixed = staticLayer.flush();

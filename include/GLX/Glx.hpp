@@ -176,6 +176,8 @@ namespace glx {
   i32 GetScreenHeight(); // Get current screen height
   i32 GetRenderWidth(); // Get current render width (it considers HiDPI)
   i32 GetRenderHeight(); // Get current render height (it considers HiDPI)
+  ivec2 GetScreenSize(); // Get current screen size {width, height}
+  ivec2 GetRenderSize(); // Get current render size {width, height} (it considers HiDPI)
   i32 GetMonitorCount(); // Get number of connected monitors
   i32 GetCurrentMonitor(); // Get current monitor where window is placed
   ivec2 GetMonitorPosition(i32 monitor); // Get specified monitor position

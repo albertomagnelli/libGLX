@@ -7,7 +7,7 @@
 //   SampleCount: None (aus), One, Two, Four, Eight, Sixteen
 //   FramebufferOptions { width, height, colorFormat, samples, isDepth, isStencil,
 //                        isSrgb, colorAttachments }
-//   Framebuffer: Framebuffer(width, height, options), resize, bind, Unbind,
+//   Framebuffer: Framebuffer(width, height, options), resize(width, height | ivec2), bind, Unbind,
 //                clear, isComplete, getColorTexture, getColorRenderbuffer, readPixels,
 //                getWidth, getHeight, getSamples, isMultisampled, hasDepth, hasStencil
 //   Free functions: BlitFramebuffer(src, dst, ...), ResolveFramebuffer(src, dst)
@@ -134,6 +134,7 @@ public:
     // ── Size ───────────────────────────────────────────────────────────────
     // Recreates the attachments; the framebuffer keeps the same name.
     void resize(i32 width, i32 height);
+    void resize(ivec2 size) { resize(size.x, size.y); }
 
     // ── Reading back ────────────────────────────────────────────────────────────
     // Only useful for a single sample; resolve MSAA first.

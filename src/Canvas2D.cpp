@@ -79,21 +79,21 @@ void Canvas2D::popMatrix() {
 
 void Canvas2D::loadIdentity() { m_transform = {}; }
 
-void Canvas2D::translate(const vec2 t) { m_transform = m_transform * Affine2::translation(t); }
+void Canvas2D::translate(const vec2 t) { m_transform = m_transform.translated(t); }
 
-void Canvas2D::rotate(const f32 angle) { m_transform = m_transform * Affine2::rotation(angle); }
+void Canvas2D::rotate(const f32 angle) { m_transform = m_transform.rotated(angle); }
 
-void Canvas2D::scale(const vec2 s) { m_transform = m_transform * Affine2::scaling(s); }
+void Canvas2D::scale(const vec2 s) { m_transform = m_transform.scaled(s); }
 
 void Canvas2D::scale(const f32 s) { scale({s, s}); }
 
 void Canvas2D::setGlobalTransform(const Affine2& transform) { m_global = transform; }
 
-void Canvas2D::globalTranslate(const vec2 t) { m_global = m_global * Affine2::translation(t); }
+void Canvas2D::globalTranslate(const vec2 t) { m_global = m_global.translated(t); }
 
-void Canvas2D::globalRotate(const f32 angle) { m_global = m_global * Affine2::rotation(angle); }
+void Canvas2D::globalRotate(const f32 angle) { m_global = m_global.rotated(angle); }
 
-void Canvas2D::globalScale(const vec2 s) { m_global = m_global * Affine2::scaling(s); }
+void Canvas2D::globalScale(const vec2 s) { m_global = m_global.scaled(s); }
 
 void Canvas2D::globalScale(const f32 s) { globalScale({s, s}); }
 

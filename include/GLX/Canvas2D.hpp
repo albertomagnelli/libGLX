@@ -41,18 +41,40 @@ namespace glx {
 class Canvas2DRenderer;
 
 // 2D-affine Abbildung p -> linear * p + offset.
+// Die fließenden Methoden hängen hinten an, die Kette liest sich wie das
+// Matrixprodukt von links nach rechts (gleiche Reihenfolge wie
+// canvas.translate(); canvas.rotate(); canvas.scale()):
+//   Affine2{}.translated({10, 20}).rotated(0.5f).scaled(2.f)
+//   == translation({10,20}) * rotation(0.5f) * scaling(2.f)
 struct Affine2 {
     mat2 linear{1.f};
     vec2 offset{0.f};
 
-    [[nodiscard]] static Affine2 translation(const vec2 t) { return {.linear = mat2{1.f}, .offset = t}; }
+    [[nodiscard]] static Affine2 translation(const vec2 t) {
+        return {.linear = mat2{1.f}, .offset = t};
+    }
     [[nodiscard]] static Affine2 scaling(const vec2 s) {
         return {.linear = mat2{vec2{s.x, 0.f}, vec2{0.f, s.y}}, .offset = vec2{0.f}};
     }
+    [[nodiscard]] static Affine2 scaling(const f32 s) { return scaling({s, s}); }
     [[nodiscard]] static Affine2 rotation(const f32 angle) {
         const f32 c = std::cos(angle);
         const f32 s = std::sin(angle);
         return {.linear = mat2{vec2{c, s}, vec2{-s, c}}, .offset = vec2{0.f}};
+    }
+
+    [[nodiscard]] Affine2 translated(const vec2 t) const { return *this * translation(t); }
+    [[nodiscard]] Affine2 rotated(const f32 angle) const { return *this * rotation(angle); }
+    [[nodiscard]] Affine2 scaled(const vec2 s) const { return *this * scaling(s); }
+    [[nodiscard]] Affine2 scaled(const f32 s) const { return scaled({s, s}); }
+    [[nodiscard]] Affine2 rotatedAround(const vec2 pivot, const f32 angle) const {
+        return *this * translation(pivot) * rotation(angle) * translation(-pivot);
+    }
+    [[nodiscard]] Affine2 scaledAround(const vec2 pivot, const vec2 s) const {
+        return *this * translation(pivot) * scaling(s) * translation(-pivot);
+    }
+    [[nodiscard]] Affine2 scaledAround(const vec2 pivot, const f32 s) const {
+        return scaledAround(pivot, {s, s});
     }
 
     [[nodiscard]] vec2 apply(const vec2 p) const { return linear * p + offset; }
