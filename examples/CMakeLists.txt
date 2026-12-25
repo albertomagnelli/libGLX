@@ -57,6 +57,13 @@ target_compile_definitions(font-text PRIVATE GLX_INCLUDE_NONE
 set_target_properties(font-text PROPERTIES CXX_STANDARD 23
                       CXX_STANDARD_REQUIRED ON FOLDER "GLX/Examples")
 
+# Canvas2D: statische und dynamische 2D-Ebene.
+add_executable(canvas2d WIN32 MACOSX_BUNDLE canvas2d/main.cpp ${ICON})
+target_include_directories(canvas2d BEFORE PRIVATE "${GLX_SOURCE_DIR}/include")
+target_compile_definitions(canvas2d PRIVATE GLX_INCLUDE_NONE)
+set_target_properties(canvas2d PROPERTIES CXX_STANDARD 23
+                      CXX_STANDARD_REQUIRED ON FOLDER "GLX/Examples")
+
 # Extruded 3D mesh font with FreeType outlines and lighting.
 add_executable(meshfont-3d WIN32 MACOSX_BUNDLE meshfont-3d.cpp ${ICON})
 target_include_directories(meshfont-3d BEFORE PRIVATE
@@ -93,7 +100,7 @@ endif()
 
 set(GUI_ONLY_BINARIES boing gears heightmap particles sharing splitview
     triangle-opengl triangle-opengles wave windows mesh-shader font-text meshfont-3d
-    model-viewer)
+    model-viewer canvas2d)
 set(CONSOLE_BINARIES offscreen joystick-info)
 
 set_target_properties(${GUI_ONLY_BINARIES} ${CONSOLE_BINARIES} PROPERTIES

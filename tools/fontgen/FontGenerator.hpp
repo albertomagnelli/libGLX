@@ -65,6 +65,10 @@ struct GeneratedFontSet {
     const std::filesystem::path& input, f32 size,
     std::span<const u32> codepoints = {});
 
+// Erzeugt nur den SDF-Atlas (Zeichensatz wie die Bitmapschrift).
+[[nodiscard]] GeneratedAtlasFont GenerateSdfFace(
+    const std::filesystem::path& input, f32 size, f32 spread = 0.f);
+
 // Erzeugt Bitmap- und Farb-Bitmap-Atlanten für beliebige Größen (z. B.
 // 10,13,17,25) sowie einen SDF-Atlas für sdfSize. spread <= 0 wählt einen
 // automatischen SDF-Radius passend zur EM-Größe.

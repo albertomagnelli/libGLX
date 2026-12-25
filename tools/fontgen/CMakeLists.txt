@@ -51,6 +51,25 @@ elseif (CMAKE_C_SIMULATE_ID STREQUAL "MSVC")
     target_link_options(sgl_fontgen PRIVATE -Wl,/entry:mainCRTStartup)
 endif()
 
+# Bettet die Standard-SDF-Schrift neu ein (nur auf ausdrücklichen Aufruf).
+add_executable(glx_sdf_embedder EXCLUDE_FROM_ALL
+    embed_sdf.cpp FontGenerator.cpp GimpGold.cpp StbTrueType.cpp
+)
+target_link_libraries(glx_sdf_embedder PRIVATE glx)
+target_include_directories(glx_sdf_embedder BEFORE PRIVATE
+    "${GLX_SOURCE_DIR}/include" "${GLX_IMGUI_DIR}")
+target_compile_features(glx_sdf_embedder PRIVATE cxx_std_23)
+target_compile_definitions(glx_sdf_embedder PRIVATE
+    GLX_INCLUDE_NONE
+    GLX_FONTGEN_GIMP_SCRIPT="${CMAKE_CURRENT_SOURCE_DIR}/gimp_gold_font_atlas.py")
+set_target_properties(glx_sdf_embedder PROPERTIES FOLDER "GLX/Tools")
+
+set(GLX_DEFAULT_SDF_TTF "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+    CACHE FILEPATH "TTF für die eingebettete SDF-Schrift")
+add_custom_target(glx_embed_default_sdf
+    COMMAND glx_sdf_embedder "${GLX_DEFAULT_SDF_TTF}" "${GLX_SOURCE_DIR}/src/DefaultSdfFont.cpp"
+    VERBATIM)
+
 if (GLX_INSTALL)
     install(TARGETS sgl_fontgen
         RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})

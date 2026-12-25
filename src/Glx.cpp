@@ -116,6 +116,19 @@ namespace glx
             std::chrono::steady_clock::time_point last{};
         };
 
+        struct FrameTimer
+        {
+            std::chrono::steady_clock::time_point start{};
+            bool running{false};
+            f32 seconds{0.f};
+        };
+
+        FrameTimer& frameTimer()
+        {
+            static FrameTimer timer;
+            return timer;
+        }
+
         FpsOverlay& fpsOverlay()
         {
             static FpsOverlay overlay;
@@ -917,11 +930,37 @@ namespace glx
     static_assert(kGamepadButtonCount == GLX_GAMEPAD_BUTTON_LAST + 1);
     static_assert(kGamepadAxisCount == GLX_GAMEPAD_AXIS_LAST + 1);
 
+    void EndFrame()
+    {
+        GLXwindow* const window = GetGlxWindow();
+        if (!window)
+            return;
+
+        glxSwapBuffers(window);
+
+        FrameTimer& timer = frameTimer();
+        if (timer.running)
+        {
+            timer.seconds = std::chrono::duration<f32>(
+                std::chrono::steady_clock::now() - timer.start).count();
+            timer.running = false;
+        }
+    }
+
+    f32 GetFrameTime() noexcept
+    {
+        return frameTimer().seconds;
+    }
+
     void BeginFrame()
     {
         GLXwindow* const window = GetGlxWindow();
         if (!window)
             return;
+
+        FrameTimer& timer = frameTimer();
+        timer.start = std::chrono::steady_clock::now();
+        timer.running = true;
 
         // Ein Poll pro Frame, wie in raylibs PollInputEvents().
         glxPollEvents();
@@ -1327,7 +1366,7 @@ void main()
 )";
     }  // namespace
 
-    void ShowFPS(const GlxTextAlignH horizontal, const GlxTextAlignV vertical,
+    void DrawFPS(const GlxTextAlignH horizontal, const GlxTextAlignV vertical,
                  const Color color, const f32 size)
     {
         GLXwindow* const window = GetGlxWindow();
@@ -1339,7 +1378,11 @@ void main()
         const auto now = Clock::now();
         if (overlay.last.time_since_epoch().count() == 0)
             overlay.last = now;
-        const double dt = std::chrono::duration<double>(now - overlay.last).count();
+        // Mit BeginFrame()/EndFrame() zählt die gemessene Frametime, sonst der
+        // Abstand zwischen den Aufrufen.
+        const double dt = GetFrameTime() > 0.f
+                              ? GetFrameTime()
+                              : std::chrono::duration<double>(now - overlay.last).count();
         overlay.last = now;
         if (dt > 0.0)
         {
@@ -1491,7 +1534,7 @@ void main()
 
 }  // namespace glx
 
-GLXAPI void glxShowFPS(void)
+GLXAPI void glxDrawFPS(void)
 {
-    glx::ShowFPS();
+    glx::DrawFPS();
 }

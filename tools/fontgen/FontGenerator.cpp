@@ -792,6 +792,55 @@ std::vector<std::pair<std::string, std::string>> gimpEnvironment(
     };
 }
 
+GeneratedAtlasFont makeSdfFace(const stbtt_fontinfo& info, const std::string& family,
+                               const f32 sdfSize, const f32 requestedSpread,
+                               const std::span<const u32> codepoints) {
+    const RasterizedFace sdfRaster = rasterizeFace(info, sdfSize, codepoints);
+    const f32 sdfSpread =
+        requestedSpread > 0.f ? std::max(requestedSpread, 0.5f)
+                              : recommendedSpread(sdfSize);
+    std::vector<RasterGlyph> sdfGlyphs = sdfRaster.glyphs;
+    const i32 sdfPadding = static_cast<i32>(std::ceil(sdfSpread)) + 1;
+    // Distanzen direkt aus den Konturen: ein aus dem 1-Bit-Raster berechnetes
+    // Feld verliert die Kantenlage zwischen den Pixeln und wird treppig.
+    const f32 scale = stbtt_ScaleForMappingEmToPixels(&info, sdfSize);
+    for (RasterGlyph& glyph : sdfGlyphs) {
+        if (glyph.width <= 0 || glyph.height <= 0) {
+            continue;
+        }
+        int width = 0;
+        int height = 0;
+        int xOffset = 0;
+        int yOffset = 0;
+        unsigned char* const field = stbtt_GetCodepointSDF(
+            &info, scale, static_cast<int>(glyph.codepoint), sdfPadding, 128,
+            127.5f / sdfSpread, &width, &height, &xOffset, &yOffset);
+        if (field == nullptr) {
+            throw std::runtime_error("SDF-Glyphe konnte nicht erzeugt werden.");
+        }
+        glyph.bitmap.assign(field, field + static_cast<std::size_t>(width) * height);
+        stbtt_FreeSDF(field, nullptr);
+        glyph.width = width;
+        glyph.height = height;
+        glyph.xOffset = xOffset;
+        glyph.yOffset = yOffset;
+    }
+    const i32 sdfHeight = packGlyphs(sdfGlyphs, kSdfPadding);
+    if (sdfHeight <= 0) {
+        throw std::runtime_error(
+            "Glyphen passen nicht in den SDF-Atlas. Schriftgröße verkleinern.");
+    }
+    glx::Image sdfAtlas = rasterToGrayAtlas(sdfGlyphs, sdfHeight);
+    GeneratedAtlasFont result;
+    result.binary = makeBinaryFont(
+        sdfGlyphs, sdfAtlas, glx::FontBinaryKind::Sdf, family, unitsPerEmOf(info),
+        sdfSize, sdfRaster.ascent, sdfRaster.descent, sdfRaster.lineHeight,
+        sdfSpread, sdfRaster.kerning);
+    result.faces.push_back(
+        GeneratedFace{sdfSize, std::move(sdfAtlas), sdfSpread});
+    return result;
+}
+
 }  // namespace
 
 GeneratedAtlasFont GenerateBitmapFace(const std::filesystem::path& input,
@@ -846,6 +895,21 @@ GeneratedAtlasFont GenerateBitmapFace(const std::filesystem::path& input,
         raster.lineHeight, 0.f, raster.kerning);
     result.faces.push_back(GeneratedFace{size, atlas, 0.f});
     return result;
+}
+
+GeneratedAtlasFont GenerateSdfFace(const std::filesystem::path& input, const f32 size,
+                                   const f32 spread) {
+    if (!std::filesystem::exists(input)) {
+        throw std::runtime_error("Schriftdatei nicht gefunden: " + input.string());
+    }
+    const std::vector<u8> data = glx::ReadFileBytes(input);
+    const auto* const raw = reinterpret_cast<const unsigned char*>(data.data());
+    const int offset = stbtt_GetFontOffsetForIndex(raw, 0);
+    stbtt_fontinfo info{};
+    if (offset < 0 || stbtt_InitFont(&info, raw, offset) == 0) {
+        throw std::runtime_error("Schriftformat wird nicht unterstützt.");
+    }
+    return makeSdfFace(info, fontFamilyName(info, input), size, spread, defaultCodepoints());
 }
 
 GeneratedFontSet GenerateFonts(const std::filesystem::path& input,
@@ -936,51 +1000,7 @@ GeneratedFontSet GenerateFonts(const std::filesystem::path& input,
             GeneratedFace{size, std::move(goldResult.atlas), 0.f});
     }
 
-    const RasterizedFace sdfRaster = rasterizeFace(info, sdfSize, codepoints);
-    const f32 sdfSpread =
-        requestedSpread > 0.f ? std::max(requestedSpread, 0.5f)
-                              : recommendedSpread(sdfSize);
-    std::vector<RasterGlyph> sdfGlyphs = sdfRaster.glyphs;
-    const i32 sdfPadding = static_cast<i32>(std::ceil(sdfSpread)) + 1;
-    for (RasterGlyph& glyph : sdfGlyphs) {
-        if (glyph.width <= 0 || glyph.height <= 0) {
-            continue;
-        }
-        const i32 sourceWidth = glyph.width;
-        const i32 sourceHeight = glyph.height;
-        const i32 paddedWidth = sourceWidth + 2 * sdfPadding;
-        const i32 paddedHeight = sourceHeight + 2 * sdfPadding;
-        std::vector<u8> coverage(
-            static_cast<std::size_t>(paddedWidth) * paddedHeight, 0);
-        for (i32 row = 0; row < sourceHeight; ++row) {
-            const u8* const source =
-                glyph.bitmap.data() +
-                static_cast<std::size_t>(row) * sourceWidth;
-            u8* const target =
-                coverage.data() +
-                static_cast<std::size_t>(row + sdfPadding) * paddedWidth +
-                sdfPadding;
-            std::copy_n(source, sourceWidth, target);
-        }
-        glyph.bitmap = buildSignedDistanceField(coverage, paddedWidth,
-                                                paddedHeight, sdfSpread);
-        glyph.width = paddedWidth;
-        glyph.height = paddedHeight;
-        glyph.xOffset -= sdfPadding;
-        glyph.yOffset -= sdfPadding;
-    }
-    const i32 sdfHeight = packGlyphs(sdfGlyphs, kSdfPadding);
-    if (sdfHeight <= 0) {
-        throw std::runtime_error(
-            "Glyphen passen nicht in den SDF-Atlas. Schriftgröße verkleinern.");
-    }
-    glx::Image sdfAtlas = rasterToGrayAtlas(sdfGlyphs, sdfHeight);
-    result.sdf.binary = makeBinaryFont(
-        sdfGlyphs, sdfAtlas, glx::FontBinaryKind::Sdf, family, unitsPerEm,
-        sdfSize, sdfRaster.ascent, sdfRaster.descent, sdfRaster.lineHeight,
-        sdfSpread, sdfRaster.kerning);
-    result.sdf.faces.push_back(
-        GeneratedFace{sdfSize, std::move(sdfAtlas), sdfSpread});
+    result.sdf = makeSdfFace(info, family, sdfSize, requestedSpread, codepoints);
 
     result.bitmap.binary = combineFaces(family, bitmapBinaries);
     result.color.binary = combineFaces(family, colorBinaries);

@@ -875,7 +875,7 @@ int main(int argc, char** argv) {
 
         RenderScene(shader, left ? &*left : nullptr, pointerOrNull(middle),
                     pointerOrNull(right), pointerOrNull(obj), time, FramebufferSize());
-        ShowFPS();
+        DrawFPS();
 
         if (options.headless) {
             SaveFrame(options.frame);

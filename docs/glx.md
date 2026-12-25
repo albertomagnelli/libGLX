@@ -75,11 +75,11 @@ raylib-kompatible Helfer bereit: `IsKeyUp/IsKeyPressedRepeat`, `GetKeyPressed`,
 `GetMouseWheelMove(V)` und `SetMouseCursor`. `WindowShouldClose()` reagiert auf
 den konfigurierbaren Exit-Key (Standard Escape).
 
-`glx::ShowFPS()` zeichnet die aktuelle Bildrate als Overlay mit der
+`glx::DrawFPS()` zeichnet die aktuelle Bildrate als Overlay mit der
 eingebetteten Standardschrift. Signatur:
 
 ```cpp
-void ShowFPS(GlxTextAlignH horizontal = GlxTextAlignH::Right,
+void DrawFPS(GlxTextAlignH horizontal = GlxTextAlignH::Right,
              GlxTextAlignV vertical   = GlxTextAlignV::Top,
              Color color              = Color{255, 255, 255, 255},
              f32 size                 = 20.f);
@@ -87,7 +87,7 @@ void ShowFPS(GlxTextAlignH horizontal = GlxTextAlignH::Right,
 
 Standard ist oben rechts, weiß, 20 px. Die Ausrichtung bezieht sich auf die
 tatsächliche Glyphen-Bounding-Box; Blend- und Depth-State werden wiederhergestellt.
-Für C-Beispiele gibt es `glxShowFPS()` in `GLX/backend/glx.h` mit denselben
+Für C-Beispiele gibt es `glxDrawFPS()` in `GLX/backend/glx.h` mit denselben
 Defaults; alle Beispiele mit Renderloop rufen es direkt vor `glxSwapBuffers()`
 auf (GLES-Beispiel ausgenommen).
 
@@ -201,6 +201,26 @@ if (gladLoadGL((GLADloadfunc) glxGetProcAddress))
 ```
 
 Die Testsuite benutzt weiterhin ihren eigenen glad1-Header unter `deps/`.
+
+## Canvas2D: Transformationen (Stack)
+
+`Canvas2D` führt einen Matrix-Stack wie `glPushMatrix`/`glPopMatrix`.
+`translate`/`rotate`/`scale` verändern die aktuelle Abbildung und hängen sich
+rechts an (wie `glTranslatef`/`glRotatef`/`glScalef`); Winkel im Bogenmaß.
+
+```cpp
+canvas.pushMatrix();
+canvas.translate({120, 560});   // wie glTranslatef
+canvas.rotate(time);            // wie glRotatef
+canvas.scale(2.f);              // wie glScalef
+canvas.rect({-10, -10, 20, 20}, {.fill = glx::ORANGE});
+canvas.popMatrix();             // stellt die vorherige Transformation her
+```
+
+`pushMatrix()` sichert die aktuelle Abbildung, `loadIdentity()` setzt sie auf
+Identität zurück. `popMatrix()` ohne Push wirft `std::logic_error`. `clear()`
+setzt nur die aktuelle Matrix zurück, der Stack bleibt gültig. Drehung um
+einen Punkt: `translate(p); rotate(a); translate(-p);`.
 
 ## Bauen und Prüfen
 

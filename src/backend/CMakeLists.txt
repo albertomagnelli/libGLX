@@ -19,6 +19,7 @@ target_sources(glx PRIVATE gamepad_database.cpp gamepad_db.h
                            ../Shader.cpp ../Texture.cpp
                            ../Audio.cpp ../AudioCodecs.cpp
                            ../Font.cpp ../FontBinary.cpp ../DefaultFont.cpp
+                           ../DefaultSdfFont.cpp ../Canvas2D.cpp ../Canvas2DRenderer.cpp
                            ../MeshFont.cpp ../Material.cpp ../MeshVertex.cpp ../Model.cpp
                            ../detail/ModelObj.cpp ../detail/TinyObjLoaderImpl.cpp
                            ../../third_party/model/cgltf_impl.c
@@ -98,6 +99,7 @@ if (UNIX AND GLX_BUILD_SHARED_LIBRARY)
                                 ../Image.cpp ../Noise.cpp ../Shader.cpp ../Texture.cpp
                                 ../Audio.cpp ../AudioCodecs.cpp
                                 ../Font.cpp ../FontBinary.cpp ../DefaultFont.cpp
+                                ../DefaultSdfFont.cpp ../Canvas2D.cpp ../Canvas2DRenderer.cpp
                                 ../MeshFont.cpp ../Material.cpp
                                 ../MeshVertex.cpp ../Model.cpp
                                 PROPERTIES COMPILE_OPTIONS "-fvisibility=default")

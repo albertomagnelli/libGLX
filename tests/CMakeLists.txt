@@ -53,12 +53,19 @@ target_compile_definitions(glx_model PRIVATE
                            GLX_MODEL_MESH_FBX_PATH="${GLX_SOURCE_DIR}/examples/model-viewer/resources/zombie.fbx")
 set_target_properties(glx_model PROPERTIES CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON
                                           FOLDER "GLX/Tests")
+add_executable(glx_canvas2d glx_canvas2d.cpp)
+target_include_directories(glx_canvas2d BEFORE PRIVATE "${GLX_SOURCE_DIR}/include")
+set_target_properties(glx_canvas2d PROPERTIES CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON
+                                            FOLDER "GLX/Tests")
 enable_testing()
 add_test(NAME glx_features COMMAND glx_features)
 add_test(NAME glx_init COMMAND glx_init)
 add_test(NAME glx_init_hints COMMAND glx_init_hints)
 add_test(NAME glx_font COMMAND glx_font)
 add_test(NAME glx_model COMMAND glx_model)
+add_test(NAME glx_canvas2d COMMAND glx_canvas2d)
+add_test(NAME glx_canvas2d_fallback COMMAND glx_canvas2d)
+set_tests_properties(glx_canvas2d_fallback PROPERTIES ENVIRONMENT "GLX_CANVAS2D_NO_BINDLESS=1")
 
 add_executable(empty WIN32 MACOSX_BUNDLE empty.c ${TINYCTHREAD} ${GLAD_GL})
 add_executable(gamma WIN32 MACOSX_BUNDLE gamma.c ${GLAD_GL})

@@ -1,0 +1,329 @@
+// Test für Canvas2D + Canvas2DRenderer: rendert headless und prüft Pixel.
+// Mit GLX_CANVAS2D_NO_BINDLESS=1 läuft derselbe Test über den Ersatzpfad.
+// --shot DATEI schreibt die Übersichtsszene (Format nach Endung).
+#include <stdexcept>
+#include <cmath>
+#include <GLX/Canvas2D.hpp>
+#include <GLX/Canvas2DRenderer.hpp>
+#include <GLX/Glx.hpp>
+#include <GLX/Image.hpp>
+#include <GLX/Logger.hpp>
+#include <glad/gl.h>
+
+#include <array>
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+#include <vector>
+
+namespace {
+
+constexpr i32 kWidth = 400;
+constexpr i32 kHeight = 300;
+int failures = 0;
+
+#define CHECK(condition)                                                          \
+    do {                                                                          \
+        if (!(condition)) {                                                       \
+            LOG_ERROR("canvas2d-test", "FEHLER: {} (Zeile {})", #condition, __LINE__);               \
+            ++failures;                                                           \
+        }                                                                         \
+    } while (false)
+
+std::array<u8, 4> pixel(i32 x, i32 y) {
+    std::array<u8, 4> rgba{};
+    glReadPixels(x, kHeight - 1 - y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
+    return rgba;
+}
+
+bool is(i32 x, i32 y, const glx::Color& c) {
+    const auto p = pixel(x, y);
+    const bool ok = std::abs(p[0] - c.r) <= 3 && std::abs(p[1] - c.g) <= 3 &&
+                    std::abs(p[2] - c.b) <= 3;
+    if (!ok) LOG_ERROR("canvas2d-test", "Pixel ({},{}) = ({},{},{})", x, y, p[0], p[1], p[2]);
+    return ok;
+}
+
+i32 countLit(i32 x0, i32 y0, i32 x1, i32 y1) {
+    i32 hits = 0;
+    for (i32 y = y0; y < y1; ++y) {
+        for (i32 x = x0; x < x1; ++x) hits += pixel(x, y)[0] > 128 ? 1 : 0;
+    }
+    return hits;
+}
+
+// Summe der Deckung in Pixeln entlang einer Zeile (Weiß auf Schwarz).
+f32 coverage(i32 x0, i32 x1, i32 y) {
+    f32 sum = 0.f;
+    for (i32 x = x0; x < x1; ++x) sum += static_cast<f32>(pixel(x, y)[0]) / 255.f;
+    return sum;
+}
+
+void render(glx::Canvas2D& canvas, glx::Canvas2DRenderer& renderer) {
+    const glx::CanvasBatch& batch = canvas.flush();
+    CHECK(!canvas.isDirty());
+    glClearColor(0.f, 0.f, 0.f, 1.f);
+    glClear(GL_COLOR_BUFFER_BIT);
+    glViewport(0, 0, kWidth, kHeight);
+    renderer.draw(batch, {static_cast<f32>(kWidth), static_cast<f32>(kHeight)});
+    CHECK(glGetError() == GL_NO_ERROR);
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    glx::GlxInitHints hints;
+    hints.width = kWidth;
+    hints.height = kHeight;
+    hints.visible = false;
+    hints.samples = 0;
+    const auto init = glx::InitGLX(hints);
+    if (!init) {
+        LOG_ERROR("canvas2d-test", "InitGLX fehlgeschlagen: {}", init.error());
+        return 1;
+    }
+
+    // 4x1 Texel: Rot, Grün, Blau, Weiß.
+    constexpr std::array<u8, 16> kStripes{255, 0, 0,   255, 0,   255, 0,   255,
+                                          0,   0, 255, 255, 255, 255, 255, 255};
+    glx::Texture2d stripes = glx::Texture2d::FromImage(
+        glx::Image(4, 1, glx::ImageFormat::Rgba, kStripes),
+        {.minFilter = glx::TextureFilter::Nearest, .magFilter = glx::TextureFilter::Nearest});
+
+    glx::Canvas2DRenderer renderer;
+    glx::Canvas2D canvas(renderer);
+    CHECK(canvas.isDirty());
+
+    // ── SDF- und Bitmapschrift sind dieselbe Schrift ────────────────────
+    {
+        const glx::Font& bitmap = renderer.fontEntry(canvas.bitmapFont()).font;
+        const glx::Font& sdf = renderer.fontEntry(canvas.sdfFont()).font;
+        CHECK(sdf.isDistanceField());
+        CHECK(sdf.getFamily() == bitmap.getFamily());
+        CHECK(sdf.getGlyphs().size() == bitmap.getGlyphs().size());
+        const f32 scale = bitmap.getMetrics().size / sdf.getMetrics().size;
+        for (const u32 c : {u32{'A'}, u32{'G'}, u32{'m'}, u32{0xE4}, u32{0x20AC}}) {
+            CHECK(std::abs(sdf.getGlyph(c)->advance * scale - bitmap.getGlyph(c)->advance) < 0.1f);
+        }
+    }
+
+    // ── Übersichtsszene mit allen Methoden ──────────────────────────────
+    canvas.rect({20, 20, 100, 60}, {.fill = glx::RED, .radius = 10});
+    canvas.circle({200, 50}, 30, {.fill = glx::GREEN});
+    canvas.ellipse({300, 50}, {40, 20}, {.fill = glx::BLUE});
+    canvas.rect({20, 100, 100, 60}, {.stroke = glx::WHITE, .width = 1, .radius = 6});
+    canvas.polygon(std::array<vec2, 3>{{{20, 200}, {120, 200}, {70, 260}}},
+                   {.fill = glx::YELLOW, .stroke = glx::WHITE, .width = 2});
+    canvas.line({150, 120}, {250, 120}, {.color = glx::CYAN});
+    canvas.polyline(std::array<vec2, 3>{{{150, 135}, {200, 145}, {250, 135}}},
+                    {.color = glx::MAGENTA, .width = 3});
+    canvas.quadraticSpline(std::array<vec2, 3>{{{150, 170}, {200, 150}, {250, 170}}});
+    canvas.cubicSpline(std::array<vec2, 4>{{{150, 190}, {180, 170}, {220, 210}, {250, 190}}});
+    canvas.catmullRom(std::array<vec2, 4>{{{270, 120}, {300, 100}, {330, 140}, {360, 120}}});
+    canvas.pixel({20, 280}, glx::WHITE);
+    canvas.text({40, 280}, "Hello Canvas2D");
+    canvas.text({220, 280}, "GLX", {.font = canvas.sdfFont(), .size = 32});
+    canvas.image({320, 200, 60, 40}, stripes, {.radius = 6});
+    {
+        canvas.pushMatrix();
+        canvas.translate({330, 110});
+        canvas.rotate(0.4f);
+        canvas.translate({-330, -110});
+        canvas.rect({310, 90, 40, 40}, {.fill = glx::ORANGE, .radius = 4});
+        canvas.popMatrix();
+    }
+    render(canvas, renderer);
+    CHECK(is(70, 50, glx::RED));
+    CHECK(is(200, 50, glx::GREEN));
+    CHECK(is(300, 50, glx::BLUE));
+    CHECK(is(70, 220, glx::YELLOW));
+    CHECK(is(200, 120, glx::CYAN));
+    CHECK(is(20, 130, glx::WHITE));
+    CHECK(is(20, 280, glx::WHITE));
+    CHECK(is(330, 110, glx::ORANGE));
+    CHECK(countLit(40, 262, 210, 296) > 100);
+    CHECK(countLit(220, 250, 340, 296) > 100);
+    std::printf("bindless=%d instances=%u commands=%u drawCalls=%u\n",
+                renderer.usesBindlessTextures(), canvas.flush().getInstanceCount(),
+                canvas.flush().getCommandCount(), renderer.getDrawCallCount());
+    if (renderer.usesBindlessTextures()) CHECK(renderer.getDrawCallCount() == 1);
+    if (argc > 2 && std::string(argv[1]) == "--shot") {
+        std::vector<u8> rgba(static_cast<usize>(kWidth) * kHeight * 4u);
+        glPixelStorei(GL_PACK_ALIGNMENT, 1);
+        glReadBuffer(GL_BACK);
+        glReadPixels(0, 0, kWidth, kHeight, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
+        glx::Image image(kWidth, kHeight, glx::ImageFormat::Rgba, rgba);
+        image.flipVertically();
+        glx::ImageIO::Save(image, argv[2]);
+    }
+
+    // ── Aufzeichnung bleibt nach flush() erhalten ───────────────────────
+    canvas.pixel({390, 290}, glx::WHITE);
+    CHECK(canvas.isDirty());
+    render(canvas, renderer);
+    CHECK(is(70, 50, glx::RED));
+    CHECK(is(390, 290, glx::WHITE));
+
+    // ── Text ist ein Command ────────────────────────────────────────────
+    canvas.clear();
+    canvas.text({10, 100}, "MMMMMMMMMM");
+    render(canvas, renderer);
+    CHECK(canvas.flush().getInstanceCount() == 10);
+    CHECK(canvas.flush().getCommandCount() == 1);
+
+    // ── Bitmapschrift ist pixelgenau: Bild = Atlas ──────────────────────
+    canvas.clear();
+    canvas.text({50.3f, 100.6f}, "H");
+    render(canvas, renderer);
+    {
+        const glx::Font& font = renderer.fontEntry(canvas.bitmapFont()).font;
+        const glx::FontBinaryGlyph* h = font.getGlyph('H');
+        const i32 x0 = static_cast<i32>(std::floor(50.3f + h->bearing.x + 0.5f));
+        const i32 y0 = static_cast<i32>(std::floor(100.6f - h->bearing.y + 0.5f));
+        i32 wrong = 0;
+        for (i32 y = 0; y < static_cast<i32>(h->atlas.height); ++y) {
+            for (i32 x = 0; x < static_cast<i32>(h->atlas.width); ++x) {
+                const i32 expected = font.getAtlas().getPixel(
+                    static_cast<i32>(h->atlas.x) + x, static_cast<i32>(h->atlas.y) + y)[0];
+                wrong += std::abs(pixel(x0 + x, y0 + y)[0] - expected) > 2 ? 1 : 0;
+            }
+        }
+        CHECK(wrong == 0);
+    }
+
+    // ── Regression: neue Schrift bekommt ihren eigenen Atlas ────────────
+    canvas.clear();
+    canvas.text({10, 100}, "MMMM");
+    render(canvas, renderer);
+    const i32 small = countLit(0, 40, 200, 120);
+    const glx::FontId big = renderer.addFont(glx::Font::LoadDefault(30.f));
+    canvas.clear();
+    canvas.text({10, 100}, "MMMM", {.font = big});
+    render(canvas, renderer);
+    CHECK(countLit(0, 40, 200, 120) > small * 2);
+
+    // ── Regression: clear() und Scope setzen die Transformation zurück ──
+    {
+        canvas.pushMatrix();
+        canvas.translate({200, 150});
+        canvas.rotate(1.5707963f);
+        canvas.translate({-200, -150});
+        canvas.clear();
+        canvas.rect({240, 145, 40, 10}, {.fill = glx::WHITE});
+        canvas.popMatrix();
+    }
+    render(canvas, renderer);
+    CHECK(is(260, 150, glx::WHITE));
+
+    // ── Regression: Pixel und Linien sind immer gefüllt ─────────────────
+    canvas.clear();
+    canvas.pixel({50, 50}, glx::WHITE);
+    canvas.line({100, 50}, {150, 50}, {.width = 9});
+    render(canvas, renderer);
+    CHECK(is(50, 50, glx::WHITE));
+    CHECK(is(125, 50, glx::WHITE));
+
+    // ── Regression: UVs beziehen sich auf das Rechteck, nicht die Zugabe ─
+    canvas.clear();
+    canvas.image({100, 100, 16, 8}, stripes);
+    render(canvas, renderer);
+    CHECK(is(103, 104, glx::Color{255, 0, 0}));
+    CHECK(is(105, 104, glx::Color{0, 255, 0}));
+    CHECK(is(111, 104, glx::Color{0, 0, 255}));
+    CHECK(is(113, 104, glx::Color{255, 255, 255}));
+
+    // ── Regression: Breiten skalieren bei Formen und Meshes gleich ──────
+    canvas.clear();
+    {
+        canvas.pushMatrix();
+        canvas.scale({4, 4});
+        canvas.rect({10, 10, 20, 20}, {.stroke = glx::WHITE, .width = 2});
+        canvas.polygon(std::array<vec2, 4>{{{50, 10}, {70, 10}, {70, 30}, {50, 30}}},
+                       {.stroke = glx::WHITE, .width = 2});
+        canvas.popMatrix();
+    }
+    render(canvas, renderer);
+    CHECK(std::abs(coverage(25, 56, 80) - 8.f) < 0.1f);    // Form
+    CHECK(std::abs(coverage(185, 216, 80) - 8.f) < 0.1f);  // Mesh
+
+    // ── Reihenfolge über Texturwechsel hinweg ───────────────────────────
+    canvas.clear();
+    canvas.image({100, 100, 40, 40}, stripes);
+    canvas.text({100, 130}, "MM");
+    canvas.image({100, 100, 40, 40}, stripes);
+    canvas.rect({100, 100, 10, 10}, {.fill = glx::WHITE});
+    render(canvas, renderer);
+    CHECK(is(125, 125, glx::Color{0, 0, 255}));
+    CHECK(is(105, 105, glx::WHITE));
+    CHECK(renderer.getDrawCallCount() == (renderer.usesBindlessTextures() ? 1u : 3u));
+
+    // ── Ein Renderer, mehrere Batches ───────────────────────────────────
+    {
+        glx::Canvas2D back(renderer);
+        glx::Canvas2D front(renderer);
+        back.rect({50, 50, 100, 100}, {.fill = glx::RED});
+        front.rect({100, 100, 100, 100}, {.fill = glx::GREEN});
+        front.text({100, 40}, "MM");
+        const glx::CanvasBatch& backBatch = back.flush();
+        const glx::CanvasBatch& frontBatch = front.flush();
+        const auto drawBoth = [&] {
+            glClear(GL_COLOR_BUFFER_BIT);
+            renderer.draw(backBatch, {400.f, 300.f});
+            renderer.draw(frontBatch, {400.f, 300.f});
+            CHECK(glGetError() == GL_NO_ERROR);
+        };
+        drawBoth();
+        CHECK(is(70, 70, glx::RED));
+        CHECK(is(125, 125, glx::GREEN));  // Reihenfolge der draw()-Aufrufe
+        CHECK(is(180, 180, glx::GREEN));
+
+        // Neue Aufzeichnung in einer Ebene lässt die andere unberührt.
+        back.clear();
+        back.rect({250, 50, 40, 40}, {.fill = glx::BLUE});
+        CHECK(&back.flush() == &backBatch);
+        drawBoth();
+        CHECK(is(70, 70, glx::BLACK));
+        CHECK(is(270, 70, glx::BLUE));
+        CHECK(is(180, 180, glx::GREEN));
+        CHECK(countLit(98, 20, 140, 42) > 10);
+    }
+
+    // ── Transformationsstack wie glPushMatrix/glPopMatrix ───────────────
+    {
+        canvas.clear();
+        canvas.pushMatrix();
+        canvas.translate({100.f, 100.f});
+        canvas.rotate(1.5707963f);
+        canvas.scale(2.f);
+        canvas.rect({0.f, 0.f, 10.f, 4.f}, {.fill = glx::RED});
+        canvas.popMatrix();
+        canvas.rect({0.f, 0.f, 10.f, 4.f}, {.fill = glx::GREEN});
+        render(canvas, renderer);
+        CHECK(is(96, 110, glx::RED));
+        CHECK(is(5, 2, glx::GREEN));
+        CHECK(!is(98, 102, glx::GREEN));
+    }
+    {
+        canvas.clear();
+        canvas.pushMatrix();
+        canvas.translate({50.f, 50.f});
+        canvas.rotate(1.5707963f);
+        canvas.loadIdentity();
+        canvas.rect({10.f, 10.f, 20.f, 10.f}, {.fill = glx::BLUE});
+        canvas.popMatrix();
+        render(canvas, renderer);
+        CHECK(is(20, 15, glx::BLUE));
+    }
+    {
+        bool threw = false;
+        try {
+            canvas.popMatrix();
+        } catch (const std::logic_error&) {
+            threw = true;
+        }
+        CHECK(threw);
+    }
+
+    std::printf("Canvas2D-Test: %d Fehler\n", failures);
+    return failures == 0 ? 0 : 1;
+}

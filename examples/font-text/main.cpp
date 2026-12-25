@@ -377,7 +377,7 @@ int main(int argc, char** argv) {
             glBindVertexArray(vao);
             glDrawArrays(GL_TRIANGLES, 0, vertexCount);
 
-            glx::ShowFPS(glx::GlxTextAlignH::Right, glx::GlxTextAlignV::Top,
+            glx::DrawFPS(glx::GlxTextAlignH::Right, glx::GlxTextAlignV::Top,
                          glx::Color{90, 220, 255, 255}, 20.f);
             if (shotMode) {
                 std::vector<u8> pixels(static_cast<std::size_t>(width) * height * 3u);

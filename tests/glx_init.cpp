@@ -1,5 +1,7 @@
 // Prüft die C++-Initialisierungsschicht und die neuen Window/Monitor-Wrapper.
 #define GLX_INCLUDE_NONE
+#include <thread>
+#include <chrono>
 #include <GLX/Glx.hpp>
 #include <GLX/Logger.hpp>
 #include <GLX/backend/glx.h>
@@ -204,9 +206,16 @@ void main()
     CHECK(glx::IsJoystickConnected(0) == (glxJoystickPresent(0) != 0));
     CHECK(glx::IsGamepadConnected(0) == (glxJoystickIsGamepad(0) != 0));
     glx::BeginFrame();
+    std::this_thread::sleep_for(std::chrono::milliseconds(25));
+    glx::EndFrame();
+    const f32 frameTime = glx::GetFrameTime();
+    CHECK(frameTime >= 0.025f && frameTime < 1.f);
+    // Ohne BeginFrame() wird nur getauscht, die Messung bleibt stehen.
+    glx::EndFrame();
+    CHECK(glx::GetFrameTime() == frameTime);
     (void) input;
-    glx::ShowFPS();
-    glx::ShowFPS(glx::GlxTextAlignH::Center, glx::GlxTextAlignV::Center,
+    glx::DrawFPS();
+    glx::DrawFPS(glx::GlxTextAlignH::Center, glx::GlxTextAlignV::Center,
                  glx::Color{200, 60, 60, 255}, 24.f);
 
     // Neu deklarierte raylib-kompatible Helfer.

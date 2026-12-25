@@ -119,7 +119,7 @@ namespace glx {
     enum class GlxTextAlignH : u8 { Left, Center, Right };
     enum class GlxTextAlignV : u8 { Top, Center, Bottom };
 
-    void ShowFPS(GlxTextAlignH horizontal = GlxTextAlignH::Right,
+    void DrawFPS(GlxTextAlignH horizontal = GlxTextAlignH::Right,
                  GlxTextAlignV vertical = GlxTextAlignV::Top,
                  Color color = Color{255, 255, 255, 255},
                  f32 size = 20.f);
@@ -127,6 +127,11 @@ namespace glx {
     // Events einmal pollen, dann Tastatur-, Maus- und Joystick-/Gamepad-Zustand
     // für diesen Frame sammeln und die Flanken (pressed/released) berechnen.
     void BeginFrame();
+    // Tauscht die Puffer und beendet die mit BeginFrame() gestartete Messung.
+    void EndFrame();
+    // Dauer des letzten Frames in Sekunden, BeginFrame() bis einschließlich
+    // Pufferwechsel (also inklusive VSync-Wartezeit). 0 vor dem ersten EndFrame().
+    [[nodiscard]] f32 GetFrameTime() noexcept;
   [[nodiscard]] const GlxInputState& GetInputState() noexcept;
   [[nodiscard]] ivec2                GetMouseScroll() noexcept;
   [[nodiscard]] f32                  GetGamepadAxis(i32 jid, i32 axis) noexcept;
