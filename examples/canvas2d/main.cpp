@@ -218,7 +218,7 @@ int main(int argc, char** argv) {
     if (argc == 3 && std::string_view(argv[1]) == "--shot") {
         shotPath = argv[2];
     } else if (argc != 1) {
-        LOG_ERROR("canvas2d", "Aufruf: {} [--shot DATEI.ppm]", argv[0]);
+        LOG_ERROR("canvas2d", "Aufruf: {} [--shot DATEI.png]", argv[0]);
         return 2;
     }
 
