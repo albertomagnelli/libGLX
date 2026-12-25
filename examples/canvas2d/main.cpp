@@ -5,6 +5,8 @@
 //   statisch   – wird nur bei Größenänderung neu aufgezeichnet und hochgeladen
 //   dynamisch  – wird in jedem Frame neu aufgezeichnet
 // Jede Ebene ist ein Canvas2D mit eigenem Batch, ein Renderer zeichnet beide.
+// Gezeichnet wird in ein Offscreen-Ziel mit MSAA 16x; das Ergebnis wird in ein
+// Single-Sample-Ziel aufgelöst und in das Fenster geblittet.
 //
 // Transformationen: canvas.pushMatrix()/popMatrix() mit translate/rotate/scale
 // wie in Legacy-OpenGL.
@@ -15,6 +17,7 @@
 //
 #include <GLX/Canvas2D.hpp>
 #include <GLX/Canvas2DRenderer.hpp>
+#include <GLX/Framebuffer.hpp>
 #include <GLX/Glx.hpp>
 #include <GLX/Image.hpp>
 #include <GLX/Logger.hpp>
@@ -186,20 +189,8 @@ glx::Texture2d makeChecker() {
 bool writeShot(const std::string& path, const i32 width, const i32 height) {
     std::vector<u8> pixels(static_cast<usize>(width) * static_cast<usize>(height) * 4u);
     glPixelStorei(GL_PACK_ALIGNMENT, 1);
-    // Der Multisample-Backbuffer lässt sich nicht direkt lesen: erst auflösen.
-    GLuint framebuffer = 0;
-    GLuint color = 0;
-    glCreateFramebuffers(1, &framebuffer);
-    glCreateRenderbuffers(1, &color);
-    glNamedRenderbufferStorage(color, GL_RGBA8, width, height);
-    glNamedFramebufferRenderbuffer(framebuffer, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, color);
-    glBlitNamedFramebuffer(0, framebuffer, 0, 0, width, height, 0, 0, width, height,
-                           GL_COLOR_BUFFER_BIT, GL_NEAREST);
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffer);
+    glReadBuffer(GL_BACK);
     glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-    glDeleteFramebuffers(1, &framebuffer);
-    glDeleteRenderbuffers(1, &color);
 
     glx::Image image(width, height, glx::ImageFormat::Rgba, pixels);
     image.flipVertically();
@@ -227,9 +218,9 @@ int main(int argc, char** argv) {
     hints.height = 660;
     hints.title = "libGLX - Canvas2D";
     hints.visible = shotPath.empty();
-    // Rechtecke, Ellipsen, Linien und Text glättet Canvas2D selbst. Polygone,
-    // Linienzüge und Splines sind Dreiecksnetze und brauchen dafür MSAA.
-    hints.samples = 4;
+    // Das Fenster selbst ist single-sample: Die Szene entsteht in einem
+    // Offscreen-Framebuffer mit MSAA 16x (auch für Netze wie Polygone/Splines).
+    hints.samples = 0;
     if (const auto init = glx::InitGLX(hints); !init) {
         LOG_ERROR("canvas2d", "InitGLX fehlgeschlagen: {}", init.error());
         return 1;
@@ -241,8 +232,16 @@ int main(int argc, char** argv) {
         glx::Canvas2DRenderer renderer;
         glx::Canvas2D staticLayer(renderer);
         glx::Canvas2D dynamicLayer(renderer);
+        glx::Framebuffer sceneMsaa(hints.width, hints.height,
+                                   {.samples = glx::SampleCount::Sixteen});
+        glx::Framebuffer sceneResolved(hints.width, hints.height);
+        if (!sceneMsaa.isMultisampled()) {
+            LOG_ERROR("canvas2d", "MSAA 16x nicht verfügbar, Ziel ist {}",
+                      glx::ToString(sceneMsaa.getSamples()));
+        }
 
         ivec2 recorded{0, 0};
+        ivec2 pixelSize{hints.width, hints.height};
         f32 time = shotPath.empty() ? 0.f : 0.6f;
         f64 previous = glxGetTime();
         bool paused = !shotPath.empty();
@@ -261,6 +260,11 @@ int main(int argc, char** argv) {
                 recordStatic(staticLayer, checker, static_cast<f32>(size.x));
                 recorded = size;
             }
+            if (ivec2{width, height} != pixelSize) {
+                sceneMsaa.resize(width, height);
+                sceneResolved.resize(width, height);
+                pixelSize = {width, height};
+            }
 
             const f64 now = glxGetTime();
             if (!paused) time += static_cast<f32>(now - previous);
@@ -268,23 +272,23 @@ int main(int argc, char** argv) {
             const vec2 mouse = shotPath.empty() ? vec2{glx::GetMousePosition()} : vec2{700, 520};
             recordDynamic(dynamicLayer, time, mouse);
 
-            glViewport(0, 0, width, height);
-            const vec4 clear = kBackground.toVec4();
-            glClearColor(clear.r, clear.g, clear.b, 1.f);
-            glClear(GL_COLOR_BUFFER_BIT);
             // Unveränderte Ebenen lädt flush() nicht erneut hoch.
             const glx::CanvasBatch& fixed = staticLayer.flush();
             const glx::CanvasBatch& moving = dynamicLayer.flush();
-            renderer.draw(fixed, vec2{size});
-            renderer.draw(moving, vec2{size});
+            sceneMsaa.clear(kBackground);
+            renderer.drawInto(fixed, sceneMsaa);
+            renderer.drawInto(moving, sceneMsaa);
+            glx::ResolveFramebuffer(sceneMsaa, sceneResolved);
+            glx::Framebuffer::BindDefault();
+            glViewport(0, 0, width, height);
+            glBlitNamedFramebuffer(sceneResolved.getId(), 0, 0, 0, width, height, 0, 0, width,
+                                   height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
             glx::DrawFPS(glx::GlxTextAlignH::Right, glx::GlxTextAlignV::Top, kLime);
 
             if (!shotPath.empty()) {
-                GLint samples = 0;
-                glGetIntegerv(GL_SAMPLES, &samples);
-                std::printf("samples=%d\n", samples);
-                std::printf("statisch: %u Instanzen; dynamisch: %u Instanzen\n",
-                            fixed.getInstanceCount(), moving.getInstanceCount());
+                std::printf("msaa=%s statisch: %u Instanzen; dynamisch: %u Instanzen\n",
+                            glx::ToString(sceneMsaa.getSamples()), fixed.getInstanceCount(),
+                            moving.getInstanceCount());
                 return writeShot(shotPath, width, height) && glGetError() == GL_NO_ERROR ? 0 : 1;
             }
             glx::EndFrame();

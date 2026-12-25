@@ -83,10 +83,14 @@ renderer.draw(moving, size);
 - Breiten und Radien sind lokale Einheiten und skalieren mit der
   Transformation.
 - Rechtecke, Ellipsen, Linien und Text glättet Canvas2D selbst; Polygone,
-  Linienzüge und Splines sind Dreiecksnetze und nutzen deshalb MSAA
-  (`hints.samples = 4` im Beispiel).
+  Linienzüge und Splines sind Dreiecksnetze und werden im Beispiel durch den
+  MSAA-16x-Framebuffer geglättet.
 - Ein `Canvas2D` braucht einen `Canvas2DRenderer`, der länger lebt als das
   Canvas; Texturen müssen leben, solange der Batch gezeichnet wird.
+- Offscreen: das Beispiel rendert die Szene in ein `glx::Framebuffer` mit
+  MSAA 16x (`glx::SampleCount::Sixteen`, auf diesem Rechner ggf. auf
+  `GL_MAX_SAMPLES` begrenzt), löst mit `glx::ResolveFramebuffer()` auf und
+  blittet in das single-sample Fenster; `renderer.drawInto(batch, framebuffer)`.
 - Frame: `glx::BeginFrame()` … `glx::EndFrame()` tauscht die Puffer und beendet
   die Zeitmessung für `glx::GetFrameTime()`.
 

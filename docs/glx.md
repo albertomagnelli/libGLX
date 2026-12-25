@@ -222,6 +222,28 @@ Identität zurück. `popMatrix()` ohne Push wirft `std::logic_error`. `clear()`
 setzt nur die aktuelle Matrix zurück, der Stack bleibt gültig. Drehung um
 einen Punkt: `translate(p); rotate(a); translate(-p);`.
 
+## Canvas2D in ein Framebuffer rendern (MSAA 0–16)
+
+`Canvas2DRenderer::drawInto(batch, framebuffer)` zeichnet in ein
+Offscreen-Ziel. Das Ziel wird gebunden, der Viewport auf dessen Maße gesetzt
+und danach Framebuffer-Bindung und Viewport wiederhergestellt. Das Ziel wird
+nicht geleert (`target.clear()` vorher); ein MSAA-Ziel bleibt multisample und
+wird mit `ResolveFramebuffer()` aufgelöst. Der eigene Name vermeidet die
+Mehrdeutigkeit mit `draw(batch, {w, h})`.
+
+```cpp
+glx::Framebuffer msaa(800, 600, {.samples = glx::SampleCount::Sixteen});  // 0 = None
+glx::Framebuffer resolved(800, 600);
+msaa.clear();
+renderer.drawInto(canvas.flush(), msaa);
+if (msaa.isMultisampled()) glx::ResolveFramebuffer(msaa, resolved);
+resolved.getColorTexture(0).use(0);
+```
+
+`glx::ToSampleCount(0..16)` bildet eine Sample-Anzahl auf
+None/One/Two/Four/Eight/Sixteen ab (aufgerundet), `glx::ClampSampleCount()`
+begrenzt auf `GL_MAX_SAMPLES` der Hardware.
+
 ## Bauen und Prüfen
 
 ```sh
