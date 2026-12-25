@@ -4,7 +4,7 @@
 // Render targets with one or more color attachments, optionally depth and
 // stencil, optionally multisampled (MSAA 2x, 4x, 8x, 16x):
 //
-//   SampleCount: One, Two, Four, Eight, Sixteen
+//   SampleCount: None (aus), One, Two, Four, Eight, Sixteen
 //   FramebufferOptions { width, height, colorFormat, samples, isDepth, isStencil,
 //                        isSrgb, colorAttachments }
 //   Framebuffer: Framebuffer(width, height, options), resize, bind, Unbind,
@@ -49,6 +49,7 @@ public:
 // ─── Sample count ────────────────────────────────────────────────────────────
 
 enum class SampleCount : u32 {
+    None = 0,      // kein MSAA; wird beim Anlegen wie One behandelt
     One = 1,       // no MSAA
     Two = 2,
     Four = 4,
@@ -57,6 +58,10 @@ enum class SampleCount : u32 {
 };
 
 [[nodiscard]] SampleCount ClampSampleCount(SampleCount wanted);
+// Bildet eine Sample-Anzahl 0..16 auf die unterstützte Stufe ab:
+// 0 -> None, 1 -> One, 2 -> Two, 3..4 -> Four, 5..8 -> Eight, 9..16 -> Sixteen.
+// Die Hardware-Begrenzung erledigt ClampSampleCount()/Framebuffer.
+[[nodiscard]] SampleCount ToSampleCount(i32 samples);
 [[nodiscard]] i32 ToSamples(SampleCount count) noexcept;
 [[nodiscard]] const char* ToString(SampleCount count) noexcept;
 
@@ -98,7 +103,7 @@ public:
     [[nodiscard]] i32 getHeight() const noexcept { return m_height; }
     [[nodiscard]] const FramebufferOptions& getOptions() const noexcept { return m_options; }
     [[nodiscard]] SampleCount getSamples() const noexcept { return m_options.samples; }
-    [[nodiscard]] bool isMultisampled() const noexcept { return m_options.samples != SampleCount::One; }
+    [[nodiscard]] bool isMultisampled() const noexcept { return ToSamples(m_options.samples) > 1; }
     [[nodiscard]] bool hasDepth() const noexcept { return m_options.isDepth; }
     [[nodiscard]] bool hasStencil() const noexcept { return m_options.isStencil; }
     [[nodiscard]] i32 getColorAttachmentCount() const noexcept { return m_options.colorAttachments; }

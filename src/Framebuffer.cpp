@@ -50,6 +50,15 @@ i32 ColorChannels(const ImageFormat format) {
 
 }  // namespace
 
+SampleCount ToSampleCount(const i32 samples) {
+    if (samples <= 0) return SampleCount::None;
+    if (samples == 1) return SampleCount::One;
+    if (samples <= 2) return SampleCount::Two;
+    if (samples <= 4) return SampleCount::Four;
+    if (samples <= 8) return SampleCount::Eight;
+    return SampleCount::Sixteen;
+}
+
 SampleCount ClampSampleCount(const SampleCount wanted) {
     auto maxSamples = 1;
     glGetIntegerv(GL_MAX_SAMPLES, &maxSamples);
@@ -78,6 +87,8 @@ i32 ToSamples(const SampleCount count) noexcept {
 
 const char* ToString(SampleCount count) noexcept {
     switch (count) {
+        case SampleCount::None:
+            return "0x";
         case SampleCount::One:
             return "1x";
         case SampleCount::Two:

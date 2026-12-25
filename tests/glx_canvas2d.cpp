@@ -4,6 +4,7 @@
 #include <stdexcept>
 #include <cmath>
 #include <GLX/Canvas2D.hpp>
+#include <GLX/Framebuffer.hpp>
 #include <GLX/Canvas2DRenderer.hpp>
 #include <GLX/Glx.hpp>
 #include <GLX/Image.hpp>
@@ -11,6 +12,7 @@
 #include <glad/gl.h>
 
 #include <array>
+#include <cstring>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
@@ -322,6 +324,21 @@ int main(int argc, char** argv) {
             threw = true;
         }
         CHECK(threw);
+    }
+
+    // ── Framebuffer als Renderziel, MSAA 0..16 ───────────────────────────
+    {
+        CHECK(glx::ToSampleCount(0) == glx::SampleCount::None);
+        CHECK(glx::ToSampleCount(1) == glx::SampleCount::One);
+        CHECK(glx::ToSampleCount(2) == glx::SampleCount::Two);
+        CHECK(glx::ToSampleCount(3) == glx::SampleCount::Four);
+        CHECK(glx::ToSampleCount(5) == glx::SampleCount::Eight);
+        CHECK(glx::ToSampleCount(9) == glx::SampleCount::Sixteen);
+        CHECK(glx::ToSampleCount(16) == glx::SampleCount::Sixteen);
+
+        glx::Framebuffer plain(kWidth, kHeight, {.samples = glx::SampleCount::None});
+        CHECK(!plain.isMultisampled());
+        CHECK(plain.getSampleCount() == 1);
     }
 
     std::printf("Canvas2D-Test: %d Fehler\n", failures);
