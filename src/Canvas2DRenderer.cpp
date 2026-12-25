@@ -242,7 +242,7 @@ void Canvas2DRenderer::buildCommands(const CanvasRecording& recording, bool bind
     }
 }
 
-void Canvas2DRenderer::upload(const CanvasRecording& recording, CanvasBatch& batch) {
+void Canvas2DRenderer::upload(const CanvasRecording& recording, CanvasBatch& batch) const {
     batch.m_instanceCount = static_cast<u32>(recording.instances.size());
     batch.m_vertexBuffer.assign(recording.vertices.data(),
                                 recording.vertices.size() * sizeof(vec2));

@@ -45,7 +45,7 @@ public:
     [[nodiscard]] FontEntry& fontEntry(const FontId id) const { return *m_fonts.at(id.index); }
 
     // Von Canvas2D::flush() gerufen.
-    void upload(const CanvasRecording& recording, CanvasBatch& batch);
+    void upload(const CanvasRecording& recording, CanvasBatch& batch) const;
     // Zeichnet einen Batch; die Reihenfolge der Aufrufe ist die der Ebenen.
     void draw(const CanvasBatch& batch, vec2 viewportSize);
 
