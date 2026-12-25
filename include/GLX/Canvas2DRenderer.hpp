@@ -8,6 +8,8 @@
 // Mit GL_ARB_bindless_texture ist das ein einziger Draw: Die Instanz hält nur
 // einen Index in die Handle-Tabelle. Ohne die Erweiterung beginnt bei jedem
 // Texturwechsel ein neuer Lauf; die Zeichenreihenfolge bleibt erhalten.
+// drawInto(batch, framebuffer) rendert in ein Framebuffer-Ziel (MSAA 0..16,
+// auflösen mit ResolveFramebuffer).
 //
 #pragma once
 
@@ -23,6 +25,8 @@
 #include <vector>
 
 namespace glx {
+
+class Framebuffer;
 
 class Canvas2DRenderer {
 public:
@@ -48,6 +52,13 @@ public:
     void upload(const CanvasRecording& recording, CanvasBatch& batch) const;
     // Zeichnet einen Batch; die Reihenfolge der Aufrufe ist die der Ebenen.
     void draw(const CanvasBatch& batch, vec2 viewportSize);
+    // Zeichnet einen Batch in ein Renderziel. Bindet das Ziel, setzt dessen
+    // Viewport und stellt danach die vorherige Framebuffer-Bindung und den
+    // Viewport wieder her. Das Ziel wird nicht geleert (target.clear() vorher)
+    // und ein MSAA-Ziel bleibt multisample: auflösen mit ResolveFramebuffer().
+    // Eigener Name, weil draw(batch, {w, h}) sonst mit Framebuffer(i32, i32)
+    // mehrdeutig wäre.
+    void drawInto(const CanvasBatch& batch, const Framebuffer& target);
 
     [[nodiscard]] bool usesBindlessTextures() const noexcept { return m_bindless; }
     // Draw-Calls des letzten draw().

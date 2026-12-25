@@ -3,6 +3,7 @@
 //
 #include "GLX/Canvas2DRenderer.hpp"
 #include "GLX/DefaultSdfFont.hpp"
+#include "GLX/Framebuffer.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -321,6 +322,21 @@ void Canvas2DRenderer::draw(const CanvasBatch& batch, vec2 viewportSize) {
     if (!blend) glDisable(GL_BLEND);
     if (depth) glEnable(GL_DEPTH_TEST);
     if (cull) glEnable(GL_CULL_FACE);
+}
+
+void Canvas2DRenderer::drawInto(const CanvasBatch& batch, const Framebuffer& target) {
+    GLint previousFramebuffer = 0;
+    GLint previousViewport[4] = {};
+    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &previousFramebuffer);
+    glGetIntegerv(GL_VIEWPORT, previousViewport);
+
+    target.bind();
+    target.setViewport();
+    draw(batch, vec2{static_cast<f32>(target.getWidth()), static_cast<f32>(target.getHeight())});
+
+    glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(previousFramebuffer));
+    glViewport(previousViewport[0], previousViewport[1], previousViewport[2],
+               previousViewport[3]);
 }
 
 }  // namespace glx

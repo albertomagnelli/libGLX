@@ -341,6 +341,75 @@ int main(int argc, char** argv) {
         CHECK(plain.getSampleCount() == 1);
     }
 
+    // In ein Framebuffer-Ziel rendern; Bindung und Viewport werden wiederhergestellt.
+    {
+        canvas.clear();
+        canvas.rect({100, 100, 80, 60}, {.fill = glx::RED});
+        const glx::CanvasBatch& batch = canvas.flush();
+
+        glx::Framebuffer plain(kWidth, kHeight);
+        plain.clear(glx::Color{0, 0, 0, 255});
+        glViewport(0, 0, 123, 77);
+        renderer.drawInto(batch, plain);
+        CHECK(glGetError() == GL_NO_ERROR);
+
+        GLint fb = -1, vp[4] = {};
+        glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &fb);
+        glGetIntegerv(GL_VIEWPORT, vp);
+        CHECK(fb == 0);
+        CHECK(vp[0] == 0 && vp[1] == 0 && vp[2] == 123 && vp[3] == 77);
+        glViewport(0, 0, kWidth, kHeight);
+
+        u8 rgba[4] = {};
+        CHECK(plain.readPixel(120, kHeight - 1 - 110, rgba));
+        CHECK(std::abs(rgba[0] - glx::RED.r) <= 3 && std::abs(rgba[1] - glx::RED.g) <= 3 &&
+              std::abs(rgba[2] - glx::RED.b) <= 3);
+
+        // MSAA-Stufen 0..16: 0/1 bitgleich zum Referenzbild, ab 2 geglättete Kanten.
+        canvas.clear();
+        canvas.polygon(std::array<vec2, 3>{{{40, 40}, {340, 240}, {60, 260}}},
+                       {.fill = glx::RED});
+        const glx::CanvasBatch& tri = canvas.flush();
+
+        glx::Framebuffer reference(kWidth, kHeight);
+        reference.clear(glx::Color{0, 0, 0, 255});
+        renderer.drawInto(tri, reference);
+        const glx::Image expected = reference.readPixels();
+        CHECK(expected.getWidth() == kWidth && expected.getHeight() == kHeight);
+
+        const usize bytes = static_cast<usize>(kWidth) * static_cast<usize>(kHeight) * 4u;
+        for (const i32 wanted : {0, 1, 2, 4, 8, 16}) {
+            const glx::SampleCount count = glx::ClampSampleCount(glx::ToSampleCount(wanted));
+            glx::Framebuffer target(kWidth, kHeight, {.samples = count});
+            target.clear(glx::Color{0, 0, 0, 255});
+            renderer.drawInto(tri, target);
+            CHECK(glGetError() == GL_NO_ERROR);
+            CHECK(target.getSampleCount() == glx::ToSamples(count));
+
+            glx::Framebuffer resolved(kWidth, kHeight);
+            glx::Image actual;
+            if (target.isMultisampled()) {
+                glx::ResolveFramebuffer(target, resolved);
+                actual = resolved.readPixels();
+            } else {
+                actual = target.readPixels();
+            }
+            CHECK(actual.getWidth() == expected.getWidth());
+            CHECK(actual.getHeight() == expected.getHeight());
+            usize differing = 0;
+            for (usize i = 0; i + 3 < bytes; i += 4) {
+                if (std::memcmp(expected.getData() + i, actual.getData() + i, 4) != 0) {
+                    ++differing;
+                }
+            }
+            if (count == glx::SampleCount::None || count == glx::SampleCount::One) {
+                CHECK(differing == 0);
+            } else {
+                CHECK(differing > 0);
+            }
+        }
+    }
+
     std::printf("Canvas2D-Test: %d Fehler\n", failures);
     return failures == 0 ? 0 : 1;
 }
