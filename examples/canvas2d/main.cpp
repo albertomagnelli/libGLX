@@ -6,7 +6,9 @@
 //   dynamisch  – wird in jedem Frame neu aufgezeichnet
 // Jede Ebene ist ein Canvas2D mit eigenem Batch, ein Renderer zeichnet beide.
 // Gezeichnet wird in ein Offscreen-Ziel mit MSAA 16x; das Ergebnis wird in ein
-// Single-Sample-Ziel aufgelöst und in das Fenster geblittet.
+// Single-Sample-Ziel aufgelöst und in das Fenster geblittet. Die dynamische
+// Ebene bekommt zusätzlich eine globale Abbildung (Drehung + Zoom um die
+// Bildmitte), die auf ihre lokalen Transformationen obendrauf wirkt.
 //
 // Transformationen: canvas.pushMatrix()/popMatrix() mit translate/rotate/scale
 // wie in Legacy-OpenGL.
@@ -271,6 +273,16 @@ int main(int argc, char** argv) {
             previous = now;
             const vec2 mouse = shotPath.empty() ? vec2{glx::GetMousePosition()} : vec2{700, 520};
             recordDynamic(dynamicLayer, time, mouse);
+
+            // Globale Abbildung der dynamischen Ebene: leichte Drehung und
+            // Zoom um die Bildmitte (Ergebnis = global * lokal). Die statische
+            // Ebene bleibt unberührt.
+            const vec2 center{static_cast<f32>(size.x) * 0.5f, static_cast<f32>(size.y) * 0.5f};
+            dynamicLayer.setGlobalTransform({});
+            dynamicLayer.globalTranslate(center);
+            dynamicLayer.globalRotate(0.02f * std::sin(time));
+            dynamicLayer.globalScale(1.f + 0.02f * std::sin(time * 1.5f));
+            dynamicLayer.globalTranslate(-center);
 
             // Unveränderte Ebenen lädt flush() nicht erneut hoch.
             const glx::CanvasBatch& fixed = staticLayer.flush();

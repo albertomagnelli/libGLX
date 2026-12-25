@@ -87,6 +87,16 @@ void Canvas2D::scale(const vec2 s) { m_transform = m_transform * Affine2::scalin
 
 void Canvas2D::scale(const f32 s) { scale({s, s}); }
 
+void Canvas2D::setGlobalTransform(const Affine2& transform) { m_global = transform; }
+
+void Canvas2D::globalTranslate(const vec2 t) { m_global = m_global * Affine2::translation(t); }
+
+void Canvas2D::globalRotate(const f32 angle) { m_global = m_global * Affine2::rotation(angle); }
+
+void Canvas2D::globalScale(const vec2 s) { m_global = m_global * Affine2::scaling(s); }
+
+void Canvas2D::globalScale(const f32 s) { globalScale({s, s}); }
+
 const CanvasBatch& Canvas2D::flush() {
     if (m_dirty) {
         m_renderer.upload(m_recording, m_batch);
@@ -97,8 +107,9 @@ const CanvasBatch& Canvas2D::flush() {
 
 CanvasInstance Canvas2D::makeInstance(CanvasKind kind) const {
     CanvasInstance instance;
-    instance.axes = m_transform.linear;
-    instance.origin = m_transform.offset;
+    const Affine2 combined = m_global * m_transform;
+    instance.axes = combined.linear;
+    instance.origin = combined.offset;
     instance.kindFlags = static_cast<u32>(kind);
     return instance;
 }
@@ -298,7 +309,8 @@ vec2 Canvas2D::text(vec2 position, std::string_view utf8, const TextStyle& style
                      static_cast<f32>(font.getAtlas().getHeight())};
     const u32 textureRef = registerTexture(entry.texture);
     // Unverdrehte Bitmapschrift rastet auf Pixelkanten ein, sonst verwischt sie.
-    const bool snap = !font.isDistanceField() && m_transform.linear == mat2{1.f};
+    const Affine2 combined = m_global * m_transform;
+    const bool snap = !font.isDistanceField() && combined.linear == mat2{1.f};
 
     vec2 pen = position;
     u32 previous = 0;
@@ -319,8 +331,7 @@ vec2 Canvas2D::text(vec2 position, std::string_view utf8, const TextStyle& style
         if (size.x > 0.f && size.y > 0.f) {
             vec2 corner{pen.x + glyph->bearing.x * scale, pen.y - glyph->bearing.y * scale};
             if (snap) {
-                corner = glm::floor(corner + m_transform.offset + 0.5f) - m_transform.offset -
-                         0.5f;
+                corner = glm::floor(corner + combined.offset + 0.5f) - combined.offset - 0.5f;
             }
             CanvasInstance instance = makeInstance(CanvasKind::Glyph);
             instance.center = corner + size * 0.5f;

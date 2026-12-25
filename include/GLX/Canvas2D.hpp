@@ -114,6 +114,18 @@ public:
     void scale(vec2 s);
     void scale(f32 s);
 
+    // Globale affine Abbildung (z. B. Ansicht/Kamera): wirkt zusätzlich auf
+    // alles, Ergebnis = global * lokal. clear(), loadIdentity() und
+    // pushMatrix()/popMatrix() lassen sie unverändert.
+    // setGlobalTransform() ersetzt sie; die drei Methoden darunter hängen
+    // rechts an (wie translate/rotate/scale für die lokale Matrix).
+    void setGlobalTransform(const Affine2& transform);
+    [[nodiscard]] const Affine2& getGlobalTransform() const noexcept { return m_global; }
+    void globalTranslate(vec2 t);
+    void globalRotate(f32 angle);
+    void globalScale(vec2 s);
+    void globalScale(f32 s);
+
     [[nodiscard]] FontId bitmapFont() const noexcept { return m_bitmapFont; }
     [[nodiscard]] FontId sdfFont() const noexcept { return m_sdfFont; }
 
@@ -150,6 +162,7 @@ private:
     FontId m_bitmapFont;
     FontId m_sdfFont;
     Affine2 m_transform{};
+    Affine2 m_global{};
     std::vector<Affine2> m_stack;
     CanvasRecording m_recording;
     CanvasBatch m_batch;

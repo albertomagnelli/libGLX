@@ -326,6 +326,53 @@ int main(int argc, char** argv) {
         CHECK(threw);
     }
 
+    // ── Globale affine Transformation ───────────────────────────────────
+    {
+        canvas.clear();
+        canvas.globalTranslate({50, 30});
+        canvas.globalScale(2.f);
+        canvas.rect({10, 10, 20, 10}, {.fill = glx::RED});
+        // lokal (10..30, 10..20) * 2 + (50,30) = (70..110, 50..70)
+        render(canvas, renderer);
+        CHECK(is(90, 60, glx::RED));
+        CHECK(!is(40, 40, glx::RED));
+
+        // Lokale Transformation kommt dazu: global * lokal
+        canvas.clear();
+        canvas.setGlobalTransform(glx::Affine2::scaling({2.f, 2.f}));
+        canvas.pushMatrix();
+        canvas.translate({10, 10});
+        canvas.rect({0, 0, 10, 10}, {.fill = glx::GREEN});
+        canvas.popMatrix();
+        render(canvas, renderer);
+        CHECK(is(30, 30, glx::GREEN));
+
+        // Drehung um den Ursprung: (x, y) -> (-y, x)
+        canvas.clear();
+        canvas.setGlobalTransform({});
+        canvas.globalRotate(1.5707963f);
+        canvas.rect({100, -100, 10, 10}, {.fill = glx::RED});  // -> x 90..100, y 100..110
+        render(canvas, renderer);
+        CHECK(is(95, 105, glx::RED));
+
+        // clear(), loadIdentity() und push/pop lassen die globale Abbildung stehen.
+        canvas.clear();
+        canvas.pushMatrix();
+        canvas.loadIdentity();
+        canvas.rect({100, -100, 10, 10}, {.fill = glx::BLUE});
+        canvas.popMatrix();
+        render(canvas, renderer);
+        CHECK(is(95, 105, glx::BLUE));
+
+        // Zurücksetzen
+        canvas.setGlobalTransform({});
+        canvas.clear();
+        canvas.rect({10, 10, 10, 10}, {.fill = glx::WHITE});
+        render(canvas, renderer);
+        CHECK(is(15, 15, glx::WHITE));
+        CHECK(!is(95, 105, glx::BLUE));
+    }
+
     // ── Framebuffer als Renderziel, MSAA 0..16 ───────────────────────────
     {
         CHECK(glx::ToSampleCount(0) == glx::SampleCount::None);

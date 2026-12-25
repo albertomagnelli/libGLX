@@ -222,6 +222,19 @@ Identität zurück. `popMatrix()` ohne Push wirft `std::logic_error`. `clear()`
 setzt nur die aktuelle Matrix zurück, der Stack bleibt gültig. Drehung um
 einen Punkt: `translate(p); rotate(a); translate(-p);`.
 
+Zusätzlich gibt es eine **globale** affine Abbildung (Ansicht/Kamera), die auf
+alles wirkt: `Ergebnis = global * lokal`. `clear()`, `loadIdentity()` und
+`pushMatrix()`/`popMatrix()` lassen sie unverändert.
+
+```cpp
+canvas.setGlobalTransform(glx::Affine2{});   // zurücksetzen / ersetzen
+canvas.globalTranslate({40, 20});            // hängt rechts an: T * S
+canvas.globalRotate(0.1f);
+canvas.globalScale(2.f);                     // auch globalScale(vec2)
+```
+
+`getGlobalTransform()` liefert die aktuelle globale Abbildung.
+
 ## Canvas2D in ein Framebuffer rendern (MSAA 0–16)
 
 `Canvas2DRenderer::drawInto(batch, framebuffer)` zeichnet in ein
